@@ -7,12 +7,18 @@ import tarfile
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+release = "v0.5.1-alpha.1"
+embedded = "v3.0.0-ff.0.5.1"
+display = "FF 0.5.1"
+prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
 dist.mkdir(parents=True, exist_ok=True)
 build = src / "build"
 binary = build / "firmware/portapack-mayhem-firmware.bin"
 if binary.stat().st_size != 1048576:
     raise SystemExit("Firmware is not the expected 1 MiB image")
+if embedded.encode() not in binary.read_bytes() or display.encode() not in binary.read_bytes():
+    raise SystemExit("Wrong firmware version or visible version identifier")
 stage = dist / "manager"
 stage.mkdir(exist_ok=True)
 fw = stage / "firmware"
@@ -27,8 +33,11 @@ shutil.copy2(ROOT / "tools/FrankenFox-Workbench.html", stage)
 shutil.copy2(ROOT / "README.md", stage)
 shutil.copy2(ROOT / "LICENSE", stage)
 (fw / "SHA256SUMS.txt").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(fw.iterdir()) if p.suffix in (".bin", ".dfu")), encoding="ascii")
+release_info = f"Release={release}\nEmbeddedVersion={embedded}\nDisplayVersion={display}\n"
+(stage / "RELEASE.txt").write_text(release_info, encoding="ascii")
 sd = dist / "sdcard"
 shutil.copytree(src / "sdcard", sd, dirs_exist_ok=True)
+(sd / "FF_RELEASE.txt").write_text(release_info, encoding="ascii")
 apps = sd / "APPS"
 apps.mkdir(exist_ok=True)
 for p in list((build / "firmware/application").glob("*.ppma")) + list((build / "firmware/standalone").glob("*/*.ppmp")):
@@ -39,7 +48,7 @@ updates = sd / "FIRMWARE"
 updates.mkdir(exist_ok=True)
 shutil.copy2(binary, updates / "frankenfox_hackrf.bin")
 shutil.copy2(build / "firmware/portapack-mayhem_OCI.ppfw.tar", updates / "frankenfox_hackrf.ppfw.tar")
-for directory, name in [(stage, "FrankenFox-SDR-H2-manager.zip"), (sd, "FrankenFox-SDR-H2-SD-no-map.zip")]:
+for directory, name in [(stage, f"{prefix}-H2-manager.zip"), (sd, f"{prefix}-H2-SD-no-map.zip")]:
     with zipfile.ZipFile(dist / name, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(directory.rglob("*")):
             if p.is_file():
@@ -49,7 +58,7 @@ def source_filter(info):
     if any(part in {".git", "build"} for part in pathlib.PurePosixPath(info.name).parts):
         return None
     return info
-with tarfile.open(dist / "FrankenFox-SDR-corresponding-source.tar.gz", "w:gz") as t:
+with tarfile.open(dist / f"{prefix}-corresponding-source.tar.gz", "w:gz") as t:
     t.add(src, arcname="upstream", filter=source_filter)
     for name in ("patches", "scripts", "tools", "README.md", "LICENSE"):
         t.add(ROOT / name, arcname=f"frankenfox/{name}")

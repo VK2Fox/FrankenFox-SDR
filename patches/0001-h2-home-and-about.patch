@@ -1,14 +1,15 @@
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..f5859b1 100644
+index 86e188b..918031d 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
-@@ -8,6 +8,11 @@ namespace ui {
+@@ -8,6 +8,12 @@ namespace ui {
  
  // Information: a line starting with a '#' will be yellow coloured
  constexpr std::string_view mayhem_information_list[] = {
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
++    "FrankenFox v0.5.1",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
@@ -608,9 +609,22 @@ index 4331925..6328acb 100644
  
  ThemeGreen::ThemeGreen() {
 diff --git a/firmware/application/ui/ui_btngrid.cpp b/firmware/application/ui/ui_btngrid.cpp
-index 97bcaa7..b4ae3f6 100644
+index 97bcaa7..e041b5e 100644
 --- a/firmware/application/ui/ui_btngrid.cpp
 +++ b/firmware/application/ui/ui_btngrid.cpp
+@@ -94,9 +94,9 @@ void BtnGridView::set_parent_rect(const Rect new_parent_rect) {
+         auto item = std::make_unique<NewButton>();
+         add_child(item.get());
+         item->set_vertical_center(true);
+-        item->set_parent_rect({(int)(c % rows_) * button_w,
+-                               (int)(c / rows_) * button_h,
+-                               button_w, button_h});
++        item->set_parent_rect({(int)(c % rows_) * button_w + tile_inset_,
++                               (int)(c / rows_) * button_h + tile_inset_,
++                               button_w - 2 * tile_inset_, button_h - 2 * tile_inset_});
+         menu_item_views.push_back(std::move(item));
+     }
+     update_items();
 @@ -214,6 +214,12 @@ void BtnGridView::update_items() {
      size_t i = 0;
  
@@ -624,8 +638,29 @@ index 97bcaa7..b4ae3f6 100644
  
      for (auto& item : menu_item_views) {
          if ((i + offset) >= menu_items.size()) {
+diff --git a/firmware/application/ui/ui_btngrid.hpp b/firmware/application/ui/ui_btngrid.hpp
+index f8cb23b..cd44cfb 100644
+--- a/firmware/application/ui/ui_btngrid.hpp
++++ b/firmware/application/ui/ui_btngrid.hpp
+@@ -94,6 +94,8 @@ class BtnGridView : public View {
+         button_h = h;
+     }
+ 
++    void set_tile_inset(uint8_t inset) { tile_inset_ = inset; }
++
+     void page_up();
+     void page_down();
+ 
+@@ -102,6 +104,7 @@ class BtnGridView : public View {
+ 
+    private:
+     int rows_{3};
++    uint8_t tile_inset_{0};
+     bool keep_highlight{false};
+ 
+     std::vector<GridItem> menu_items{};
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..47ddc71 100644
+index 6184e7f..9907df7 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
 @@ -98,20 +98,100 @@ namespace pmem = portapack::persistent_memory;
@@ -721,11 +756,12 @@ index 6184e7f..47ddc71 100644
 -    {"lookingglass", "Looking Glass", HOME, Color::green(), &bitmap_icon_looking, new ViewFactory<GlassView>()},
 -    {nullptr, "Utilities", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
 -    {nullptr, "Games", HOME, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
+-    {nullptr, "Settings", HOME, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
 +    {"recon", "Scanner", HOME, Color::cyan(), &bitmap_icon_scanner, new ViewFactory<ReconView>()},
 +    {"lookingglass", "Spectrum", HOME, Color::cyan(), &bitmap_icon_looking, new ViewFactory<GlassView>()},
 +    {"capture", "Capture", HOME, Color::cyan(), &bitmap_icon_capture, new ViewFactory<CaptureAppView>()},
-+    {nullptr, "RF Tools", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
-     {nullptr, "Settings", HOME, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
++    {nullptr, "RF Tools", more_apps_location, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
++    {nullptr, "Settings", more_apps_location, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
 +    {nullptr, "More Apps", HOME, Color::cyan(), &bitmap_icon_dir, new ViewFactory<MoreAppsMenuView>()},
 +    /* MORE APPS *************************************************************/
 +    {nullptr, "Transceiver", more_apps_location, Color::orange(), &bitmap_icon_transceivers, new ViewFactory<TransceiversMenuView>()},
@@ -768,23 +804,34 @@ index 6184e7f..47ddc71 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1162,13 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1162,24 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
 -    set_btn_height_fixed((screen_height - 16 - 16) / 6);  // this is for main menu height, to fill the screen
 +    set_btn_height_fixed((screen_height - 16 - 16) / 4);  // eight large tiles above the information bar
      set_max_rows(2);                                      // allow wider buttons
++    set_tile_inset(2);                                    // separate home tiles with visible gutters
      show_arrows_enabled(false);
  }
  
  void SystemMenuView::on_populate() {
      add_apps(nav_, *this, HOME);
 -    add_external_items(nav_, app_location_t::HOME, *this, 0);
++    // Keep the existing RX/UTILITIES application registrations for app search
++    // and serial commands while bringing FrankenFox features to the home screen.
++    insert_item({"AU Radio", Color::cyan(), &bitmap_icon_freqman, [this]() {
++        i2cdev::I2CDevManager::set_autoscan_interval(0);
++        nav_.push<AustralianRadioMenuView>();
++    }}, 1, true);
++    insert_item({"RF Workbench", Color::cyan(), &bitmap_icon_utilities, [this]() {
++        i2cdev::I2CDevManager::set_autoscan_interval(0);
++        nav_.push<RFWorkbenchMenuView>();
++    }}, 5, true);
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1255,20 +1351,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1362,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();
@@ -813,9 +860,18 @@ index 6184e7f..47ddc71 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..085e8d9 100644
+index 1965a1c..b627f9f 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
+@@ -373,7 +373,7 @@ class InformationView : public View {
+ 
+     Text version{
+         {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
+-        VERSION_STRING};
++        "FF 0.5.1"};
+ 
+     LiveDateTime ltime{
+         {screen_width - 19 * 8, 0, 19 * 8, 16}};
 @@ -446,6 +446,16 @@ class GamesMenuView : public BtnGridView {
      void on_populate() override;
  };

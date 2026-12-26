@@ -5,6 +5,20 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 $firmware = Join-Path $root 'firmware'
 $utils = Join-Path $root 'utils'
+$releaseFile = Join-Path $root 'RELEASE.txt'
+$releaseName = 'v0.5.1-alpha.1'
+$expectedFirmware = 'v3.0.0-ff.0.5.1'
+$expectedDisplay = 'FF 0.5.1'
+function PackageIdentity {
+    if (!(Test-Path -LiteralPath $releaseFile -PathType Leaf)) { throw 'Missing RELEASE.txt. Extract the full versioned ZIP into a new folder.' }
+    $metadata = Get-Content -LiteralPath $releaseFile
+    if (($metadata -notcontains ('Release=' + $releaseName)) -or ($metadata -notcontains ('EmbeddedVersion=' + $expectedFirmware)) -or ($metadata -notcontains ('DisplayVersion=' + $expectedDisplay))) { throw 'Package identity mismatch. Use a fresh versioned ZIP.' }
+    $path = CheckedImage 'frankenfox_hackrf.bin' 1048576
+    $contents = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path))
+    if (!$contents.Contains($expectedFirmware) -or !$contents.Contains($expectedDisplay)) { throw 'Image version mismatch. Do not flash.' }
+    Write-Host ("Package verified: " + $releaseName + " | expected screen: " + $expectedDisplay) -ForegroundColor Green
+    Write-Host ("Firmware SHA256: " + (HashFile $path))
+}
 function Tool($name) {
     $p = Join-Path $utils $name
     if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing utility: $p. Use the complete build artifact." }
@@ -45,6 +59,11 @@ function Diagnostics {
         $hello = ReadSerial $p 'info'
         if ($hello -notmatch 'PortaPack Application') { throw 'Not a confirmed PortaPack serial shell.' }
         $out += $hello
+        if ($hello -match ([regex]::Escape($expectedFirmware))) {
+            Write-Host ("Running firmware matches " + $releaseName) -ForegroundColor Green
+        } else {
+            Write-Host ("Running firmware does not report " + $expectedFirmware + ". See info response below.") -ForegroundColor Yellow
+        }
         foreach ($c in @('sysinfo','radioinfo','cpld_info hackrf','cpld_info portapack')) { $out += (ReadSerial $p $c) }
         $out | ForEach-Object { Write-Host $_ }
         $dir = Join-Path $root 'logs'
@@ -111,6 +130,7 @@ function LoadDFU {
     Write-Host 'RAM firmware confirmed. No SPI flash write performed.'
 }
 function Flash {
+    PackageIdentity
     $path = CheckedImage 'frankenfox_hackrf.bin' 1048576
     Write-Host 'EXPERIMENTAL H2 firmware. Requires matching SD files; not hardware-validated.'
     Write-Host 'Select HackRF mode on the device first, or use RAM recovery.'
@@ -124,12 +144,13 @@ function Flash {
 }
 while ($true) {
     Write-Host ''
-    Write-Host '=== FrankenFox SDR | H2 engineering tools ===' -ForegroundColor Cyan
+    Write-Host ('=== FrankenFox SDR ' + $releaseName + ' | H2 engineering tools ===') -ForegroundColor Cyan
     Write-Host '1. Serial identification and diagnostics (read-only)'
     Write-Host '2. HackRF USB identification'
     Write-Host '3. Backup full tool-addressable SPI flash'
     Write-Host '4. Temporary RAM recovery via DFU'
     Write-Host '5. Flash experimental FrankenFox firmware (backup required)'
+    Write-Host '6. Verify downloaded firmware package (read-only)'
     Write-Host '0. Exit'
     $c = Read-Host 'Choice'
     if ($c -eq '0') { break }
@@ -140,6 +161,7 @@ while ($true) {
             '3' { Backup }
             '4' { LoadDFU }
             '5' { Flash }
+            '6' { PackageIdentity }
             default { Write-Host 'Unknown option.' }
         }
     } catch { Write-Host $_.Exception.Message -ForegroundColor Red }

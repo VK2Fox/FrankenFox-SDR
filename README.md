@@ -1,12 +1,12 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.5.0 RF workbench preview — experimental.** Uses Mayhem v3.0.0
+**v0.5.1 identity and navigation fix — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
-The H2 home menu presents eight larger tiles: Receive, Scanner, Spectrum, Capture, RF Tools, Settings, More Apps, and HackRF. More Apps groups Transceiver, Transmit, Replay, Games, and external apps previously on Home. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
+The H2 home menu presents eight spaced tiles: Receive, AU Radio, Scanner, Spectrum, Capture, RF Workbench, More Apps, and HackRF. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.5.1 and the About screen identifies FrankenFox v0.5.1. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.5.1 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
 
 ## Australian radio quick access
-Open Receive > AU Radio for quick NFM receive tuning on 52.525, 146.500 and
+Open AU Radio from Home for quick NFM receive tuning on 52.525, 146.500 and
 439.000 MHz. AU Channels opens the FF_AU_CALLS category on SD (five receive
 presets, including 2m and 6m APRS). These are frequency entries, not new
 decoders. Scanner and Freqman can use this category. Band Ranges opens Looking
@@ -35,7 +35,7 @@ headers were not retrievable during implementation; manual column mapping is
 provided and tested with synthetic CSV, not the live directory.
 
 The offline workbench includes three VHF/UHF band shortcuts, wavelength and
-antenna length estimation, dBm-to-watts, and activity-log summaries. RF Tools >
+antenna length estimation, dBm-to-watts, and activity-log summaries. Home >
 RF Workbench opens existing antenna length, calculator, Recon, Looking Glass
 and file manager apps. Existing APRS decoding is retained; fresh defaults use
 Australia and AU6/AU7 select 52.050/439.100 MHz respectively. Back up and use
@@ -66,7 +66,15 @@ Docker, run `bash scripts/build.sh`. The workflow uploads artifacts and publishe
 experimental prerelease, not a stable release. Do not flash unless the build succeeded and the package is complete.
 
 ## Windows 7 / H2
-Extract the manager ZIP; run FrankenFox-Manager.bat from the extracted folder.
+Extract the versioned manager ZIP into a new folder, not over an older
+installation. Run FrankenFox-Manager.bat from that folder. The title shows
+v0.5.1-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
+version without connecting to the H2. Option 5 repeats those checks before
+the existing backup and flash process. After restart, normal-mode option 1
+compares serial info with the expected version. Copy the matching versioned
+SD archive onto your backed-up card; FF_RELEASE.txt identifies that archive.
+If using a saved nondefault theme, choose FrankenFox Blue from More Apps >
+Settings > UI theme. User-selected alternate themes are not overwritten.
 Review the manager script before running. The launcher applies a process-only
 PowerShell execution policy for compatibility; it does not change system policy.
 Manager hotfix: use older .NET-compatible SHA-256 cleanup (Close/Clear), preserving
