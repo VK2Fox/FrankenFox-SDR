@@ -6,9 +6,9 @@ Set-Location $root
 $firmware = Join-Path $root 'firmware'
 $utils = Join-Path $root 'utils'
 $releaseFile = Join-Path $root 'RELEASE.txt'
-$releaseName = 'v0.9.0-alpha.1'
-$expectedFirmware = 'v3.0.0-ff.0.9.0'
-$expectedDisplay = 'FF 0.9.0'
+$releaseName = 'v0.10.0-alpha.1'
+$expectedFirmware = 'v3.0.0-ff.0.10.0'
+$expectedDisplay = 'FF 0.10.0'
 function PackageIdentity {
     if (!(Test-Path -LiteralPath $releaseFile -PathType Leaf)) { throw 'Missing RELEASE.txt. Extract the full versioned ZIP into a new folder.' }
     $metadata = Get-Content -LiteralPath $releaseFile
@@ -31,14 +31,15 @@ function HashFile($path) {
     # .NET 2.0/3.5 expose Clear(), not a public Dispose() on HashAlgorithm.
     finally { $stream.Close(); $sha.Clear() }
 }
-function ReadSerial($p, $command) {
+function ReadSerial($p, $command, $timeoutMs = 5000) {
     $p.DiscardInBuffer()
-    $p.Write($command + [char]13 + [char]10)
+    $p.Write($command + [char]13)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $buffer = ''
-    while ($sw.ElapsedMilliseconds -lt 5000) {
+    while ($sw.ElapsedMilliseconds -lt $timeoutMs) {
         $buffer += $p.ReadExisting()
-        if ($buffer -match '(?m)ch>\s*$') { return $buffer }
+        if ($buffer.Length -gt 250000) { throw 'Serial response too large.' }
+        if ($buffer -match ('(?ms)(?:^|\n)(?:ch> *)? *' + [regex]::Escape($command) + '\r?\n.*(?:^|\n)ch> *$')) { return $buffer }
         Start-Sleep -Milliseconds 50
     }
     throw "No complete shell response for $command. Close other serial apps or restart the H2."
@@ -65,6 +66,10 @@ function Diagnostics {
             Write-Host ("Running firmware does not report " + $expectedFirmware + ". See info response below.") -ForegroundColor Yellow
         }
         foreach ($c in @('sysinfo','radioinfo','cpld_info hackrf','cpld_info portapack')) { $out += (ReadSerial $p $c) }
+        try {
+            Write-Host 'Reading compatible SD applications (up to 30 seconds)...'
+            $out += (ReadSerial $p 'applist' 30000)
+        } catch { Write-Host 'App list unavailable; saving the other diagnostic results.' -ForegroundColor Yellow }
         $out | ForEach-Object { Write-Host $_ }
         $dir = Join-Path $root 'logs'
         New-Item -ItemType Directory -Force -Path $dir | Out-Null

@@ -11,7 +11,7 @@ index 95adb3d..4fc5a8b 100644
  	protocols/aprs.cpp
  	protocols/ax25.cpp
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..1af98bf 100644
+index 86e188b..3f1e120 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
 @@ -8,6 +8,12 @@ namespace ui {
@@ -21,7 +21,7 @@ index 86e188b..1af98bf 100644
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
-+    "FrankenFox v0.9.0",
++    "FrankenFox v0.10.0",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
@@ -1839,7 +1839,7 @@ index 6184e7f..2ec2d16 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..c19437f 100644
+index 1965a1c..6d9c06c 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
 @@ -211,6 +211,7 @@ class StatusTray : public View {
@@ -1863,7 +1863,7 @@ index 1965a1c..c19437f 100644
      Text version{
          {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
 -        VERSION_STRING};
-+        "FF 0.9.0"};
++        "FF 0.10.0"};
 +
 +    Text battery_meter{
 +        {88, 0, 8 * 8, 16},

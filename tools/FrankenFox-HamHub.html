@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HamHub | FrankenFox SDR Device Manager</title>
+<style>
+:root{color-scheme:dark;--ink:#eaf4fc;--muted:#a8c0d4;--cyan:#63e1ff;--panel:#102639;--line:#2e4c64}*{box-sizing:border-box}body{margin:0;background:#091521;color:var(--ink);font:15px/1.55 system-ui,Arial,sans-serif}header{background:#0d2234;border-bottom:1px solid var(--line);padding:24px max(18px,calc((100% - 1050px)/2))}header p{color:var(--muted);margin:5px 0}h1{font-size:clamp(24px,4vw,34px);line-height:1.2;margin:0;color:var(--cyan)}h2{font-size:18px;margin:0 0 12px}main{max-width:1080px;margin:auto;padding:20px;display:grid;gap:16px}section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}a{color:var(--cyan)}button,input{font:inherit;color:var(--ink)}button{background:#193c55;border:1px solid #4c758d;border-radius:6px;padding:9px 14px;cursor:pointer}button.primary{background:#57d5f2;color:#071b2b;font-weight:700;border-color:#57d5f2}button:disabled{opacity:.42;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px}.metric{padding:12px;border:1px solid var(--line);border-radius:6px;background:#0c1e2d;overflow-wrap:anywhere}.metric span{display:block;font-size:12px;color:var(--muted)}.metric strong{font-size:19px;font-weight:650}.status{margin:12px 0 0;color:var(--cyan);white-space:pre-wrap}.muted,small{color:var(--muted)}.scroll{overflow:auto;max-height:350px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}th{color:var(--cyan)}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:#0a1927;padding:12px;margin:10px 0 0;border-radius:5px}summary{cursor:pointer}label{display:block}input[type=file]{max-width:100%;margin-top:6px}.links{display:flex;gap:20px;flex-wrap:wrap}.good{color:#75efb0}.warn{color:#ffc77b}p{margin:0 0 12px}
+</style></head><body>
+<header><h1>FrankenFox SDR Device Manager</h1><p>HamHub · PortaPack H2 · USB diagnostics and SD app check</p></header>
+<main>
+<section><h2>Connect your H2</h2><p>Boot into normal PortaPack mode, close PuTTY and any other radio tools, then connect over USB. This tool reads information only; it does not tune, transmit, flash or write to your radio.</p>
+<div class="controls"><button id="connect" class="primary">Connect H2</button><button id="refresh" disabled>Refresh diagnostics</button><button id="inventory" disabled>Check SD apps</button><button id="disconnect" disabled>Disconnect</button></div>
+<p id="status" class="status" role="status" aria-live="polite">Not connected.</p><small id="support"></small></section>
+<section><h2>Device overview</h2><p class="muted" id="source">No snapshot loaded.</p><div class="grid">
+<div class="metric"><span>Firmware</span><strong id="fw">—</strong></div><div class="metric"><span>Expected v10 firmware</span><strong id="match">—</strong></div><div class="metric"><span>Device / board revision</span><strong id="board">—</strong></div><div class="metric"><span>Flash runtime / image</span><strong id="flash">—</strong></div><div class="metric"><span>RX target (not live activity)</span><strong id="rx">—</strong></div><div class="metric"><span>RX sample rate</span><strong id="sample">—</strong></div><div class="metric"><span>M0 heap free</span><strong id="heap">—</strong></div><div class="metric"><span>Reported uptime</span><strong id="uptime">—</strong></div></div></section>
+<section><h2>Matching SD apps</h2><p id="appStatus" class="muted">Run Check SD apps after connecting, or import a native diagnostic report with an app list. An absent app may be missing, incompatible or on an unmounted SD card.</p><div class="scroll"><table><thead><tr><th>Application</th><th>App ID</th><th>Device report</th></tr></thead><tbody id="appRows"></tbody></table></div><details><summary>Other reported applications</summary><pre id="otherApps">No inventory.</pre></details></section>
+<section><h2>Offline diagnostic import</h2><p>On Windows 7 or if the browser cannot access USB, run the bundled FrankenFox Manager, select option 1 and import the saved diagnostic text file. Data stays in this tab unless you explicitly download it.</p><label>Diagnostic text file<input id="file" type="file" accept=".txt,text/plain"></label><div class="controls"><button id="export" disabled>Download snapshot</button><button id="clear" disabled>Clear snapshot</button></div><details><summary>Raw diagnostic responses</summary><pre id="raw">No data.</pre></details></section>
+<section><h2>Firmware and recovery</h2><div class="links"><a href="https://github.com/VK2Fox/FrankenFox-SDR/releases" target="_blank" rel="noopener">SDR releases and matching SD packages</a><a href="https://hamradio.vk2fox.com.au/" target="_blank" rel="noopener">HamHub home</a></div><small>Use the existing native manager for backup, DFU recovery and flashing. This page cannot authenticate firmware images or measure battery voltage.</small></section>
+</main>
+<script>
+"use strict";
+(() => {
+const EXPECTED = "v3.0.0-ff.0.10.0";
+const APPS = [["Fox Hunt","foxhunt_rx"],["FF Field Tools","ff_field_tools"],["AU Repeaters","ff_repeaters"],["Digital ID","ff_digital_sync"],["Pager Activity","ff_pager_activity"],["Mesh Survey","ff_mesh_survey"]];
+const COMMANDS = new Set(["info","sysinfo","radioinfo","applist"]);
+const MAX = 250000;
+const normalize = s => String(s).replace(/^\uFEFF/,"").replace(/\x08 \x08/g,"").replace(/\r\n?/g,"\n");
+function field(raw,key) {
+  const escaped=key.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const m=raw.match(new RegExp("^"+escaped+":[ \\t]*([^\\n]*)$","mi"));
+  return m ? m[1].trim() : "";
+}
+function extractReply(raw,cmd) {
+  if (!COMMANDS.has(cmd)) throw Error("Command is not allowed");
+  const s=normalize(raw);
+  const echo=new RegExp("(?:^|\\n)(?:ch> *)? *"+cmd+" *\\n");
+  const m=echo.exec(s);
+  if (!m) return null;
+  const tail=s.slice(m.index+m[0].length);
+  const end=/(?:^|\n)ch> *$/.exec(tail);
+  return end ? tail.slice(0,end.index).trim() : null;
+}
+function parseApps(raw) {
+  const s=normalize(raw);
+  // A complete inventory has the command's explicit "ok" marker.
+  if (!/(?:^|\n)ok\s*$/.test(s.trim())) return null;
+  return s.split("\n").map(line=> /^([A-Za-z0-9_.-]+) +(.+?) +\[(RX|TX|TRX|UTIL|DEBUG)\] *$/.exec(line.trim())).filter(Boolean).map(m=>({id:m[1],name:m[2],group:m[3]}));
+}
+function parseSnapshot(info,sys,radio,apps) {
+  const text=normalize([info,sys,radio].join("\n"));
+  const board=field(text,"Board");
+  const version=field(text,"Mayhem Version");
+  if (board!=="PortaPack Application" || !version) throw Error("Not a confirmed PortaPack diagnostic response.");
+  const formatFreq=k=>{const v=field(text,k);return /^\d+$/.test(v)?(Number(v)/1e6).toFixed(6).replace(/0+$/,"").replace(/\.$/,"")+" MHz":"—";};
+  const appList=apps===null?null:parseApps(apps);
+  return {version,match:version===EXPECTED,board:[field(text,"Device"),field(text,"HackRF Board Rev")].filter(Boolean).join(" · "),flash:[field(text,"Flash Runtime"),field(text,"Flash Current")].filter(Boolean).join(" / "),rx:formatFreq("receiver_model.target_frequency"),sample:formatFreq("receiver_model.sampling_rate").replace("MHz","MS/s"),heap:field(text,"M0 heap"),uptime:field(text,"uptime"),appList};
+}
+function parseImport(raw) {
+  const s=normalize(raw);
+  // Live and native manager exports both delimit their replies with shell prompts.
+  const appStart=/(?:^|\n)(?:ch> *)? *applist *\n/.exec(s);
+  let apps=null;
+  if(appStart){const tail=s.slice(appStart.index+appStart[0].length);const end=/(?:^|\n)ch> */.exec(tail);if(end)apps=tail.slice(0,end.index).trim();}
+  return parseSnapshot(s,"","",apps);
+}
+class H2Session {
+  constructor(port) {this.port=port;this.reader=null;this.writer=null;this.verified=false;this.opened=false;this.busy=false;}
+  async open() {
+    const id=this.port.getInfo();
+    if(id.usbVendorId!==0x1d50||id.usbProductId!==0x6018)throw Error("Select the PortaPack normal-mode USB device (1D50:6018).");
+    await this.port.open({baudRate:115200,dataBits:8,stopBits:1,parity:"none",flowControl:"none"});
+    this.opened=true;
+    await this.port.setSignals({dataTerminalReady:true,requestToSend:true});
+    this.reader=this.port.readable.getReader();
+    this.writer=this.port.writable.getWriter();
+  }
+  async query(cmd, timeoutMs=7000) {
+    if(!COMMANDS.has(cmd)||(!this.verified&&cmd!=="info"))throw Error("Command is not allowed before device identification.");
+    if(this.busy||!this.reader||!this.writer)throw Error("Serial session not ready.");
+    this.busy=true;
+    let timer;
+    const operation=async()=>{
+      const decoder=new TextDecoder();
+      let buffer="";
+      // Clear any unfinished shell input using the shell's supported backspace.
+      // The shell line buffer is 64 bytes. No arbitrary commands are accepted.
+      const prefix=cmd==="info"?"\b".repeat(64):"";
+      await this.writer.write(new TextEncoder().encode(prefix+cmd+"\r"));
+      while(true){
+        const {value,done}=await this.reader.read();
+        if(done)throw Error("USB stream closed.");
+        buffer+=decoder.decode(value,{stream:true});
+        if(buffer.length>MAX)throw Error("Serial reply exceeded size limit.");
+        const reply=extractReply(buffer,cmd);
+        if(reply!==null){
+          if(cmd==="info"){parseSnapshot(reply,"","",null);this.verified=true;}
+          return reply;
+        }
+      }
+    };
+    try{return await Promise.race([operation(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("No complete reply to "+cmd+". Close other serial tools, reconnect and retry.")),timeoutMs);})]);}
+    catch(e){await this.close();throw e;}
+    finally{clearTimeout(timer);this.busy=false;}
+  }
+  async close(){
+    this.verified=false;
+    if(this.reader){try{await this.reader.cancel();}catch(_){}try{this.reader.releaseLock();}catch(_){}this.reader=null;}
+    if(this.writer){try{await this.writer.abort();}catch(_){}try{this.writer.releaseLock();}catch(_){}this.writer=null;}
+    if(this.opened){try{await this.port.close();}catch(_){}this.opened=false;}
+  }
+}
+if(typeof module!=="undefined"&&module.exports){module.exports={extractReply,parseApps,parseSnapshot,parseImport,H2Session,EXPECTED};return;}
+const el=id=>document.getElementById(id);
+const set=(id,s)=>{el(id).textContent=s;};
+let session=null,busy=false,raw="",snapshot=null,parts={info:"",sys:"",radio:"",apps:null};
+const supported=!!(navigator.serial&&window.isSecureContext);
+set("support",supported?"Use a Chromium browser with Web Serial support. The browser will ask you to select your radio.":"Web Serial is not available here. Use the native manager and import its text report below.");
+function controls(){el("connect").disabled=busy||!!session||!supported;el("refresh").disabled=busy||!session;el("inventory").disabled=busy||!session;el("disconnect").disabled=busy||!session;el("file").disabled=busy||!!session;el("export").disabled=busy||!snapshot;el("clear").disabled=busy||!!session||!snapshot;}
+function display(s,source){
+  snapshot=s;set("source",source);set("fw",s.version);set("match",s.match?"Matches v10":"Different version");el("match").className=s.match?"good":"warn";set("board",s.board||"—");set("flash",s.flash||"—");set("rx",s.rx);set("sample",s.sample);set("heap",s.heap?s.heap+" bytes":"—");set("uptime",s.uptime?s.uptime+" s":"—");
+  const rows=el("appRows");rows.textContent="";
+  const ids=new Set((s.appList||[]).map(a=>a.id));
+  for(const [name,id] of APPS){const row=document.createElement("tr");for(const v of [name,id,s.appList===null?"Not checked":ids.has(id)?"Reported compatible":"Not reported"]){const td=document.createElement("td");td.textContent=v;row.appendChild(td);}row.lastChild.className=s.appList===null?"muted":ids.has(id)?"good":"warn";rows.appendChild(row);}
+  set("appStatus",s.appList===null?"No complete inventory. Check SD apps after connecting.":s.appList.length+" parseable app entries reported. This checks header compatibility reported by the firmware, not whether apps launch.");
+  set("otherApps",s.appList===null?"No inventory.":s.appList.map(a=>a.id+"  "+a.name+"  ["+a.group+"]").join("\n")||"No parseable entries.");
+  set("raw",raw||"No data.");controls();
+}
+function rebuild(){
+  raw=[["info",parts.info],["sysinfo",parts.sys],["radioinfo",parts.radio],["applist",parts.apps]].filter(x=>x[1]!==null&&x[1]!=="").map(x=>x[0]+"\n"+x[1]+"\nch> ").join("\n");
+  display(parseSnapshot(parts.info,parts.sys,parts.radio,parts.apps),"USB snapshot · "+new Date().toLocaleString());
+}
+function resetData(){raw="";snapshot=null;parts={info:"",sys:"",radio:"",apps:null};for(const id of ["fw","match","board","flash","rx","sample","heap","uptime"])set(id,"—");el("match").className="";set("source","No snapshot loaded.");set("appStatus","No complete inventory.");set("otherApps","No inventory.");el("appRows").textContent="";set("raw","No data.");controls();}
+async function task(fn){busy=true;controls();try{await fn();}catch(e){if(session){await session.close();session=null;}set("status",String(e.message||e));}finally{busy=false;controls();}}
+async function readDiagnostics(){set("status","Reading device information…");parts.info=await session.query("info");parts.sys=await session.query("sysinfo");parts.radio=await session.query("radioinfo");parts.apps=null;rebuild();set("status","Connected. Diagnostics refreshed.");}
+el("connect").onclick=()=>task(async()=>{set("status","Select your normal-mode H2…");const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x1d50,usbProductId:0x6018}]});resetData();session=new H2Session(port);await session.open();await readDiagnostics();});
+el("refresh").onclick=()=>task(readDiagnostics);
+el("inventory").onclick=()=>task(async()=>{set("status","Reading SD app inventory (up to 30 seconds)…");parts.apps=await session.query("applist",30000);if(parseApps(parts.apps)===null)throw Error("Incomplete app inventory; nothing verified.");rebuild();set("status","Connected. SD inventory refreshed.");});
+el("disconnect").onclick=()=>task(async()=>{await session.close();session=null;set("status","Disconnected. Snapshot retained.");});
+el("file").onchange=()=>task(async()=>{const f=el("file").files[0];if(!f)return;if(f.size>MAX)throw Error("Diagnostic file exceeds 250 KB.");const buffer=await f.arrayBuffer();const bytes=new Uint8Array(buffer);const encoding=bytes[0]===0xff&&bytes[1]===0xfe?"utf-16le":"utf-8";const candidate=new TextDecoder(encoding).decode(buffer);const parsed=parseImport(candidate);raw=candidate;display(parsed,"Imported file · "+f.name);set("status","Imported snapshot only — no device connection.");el("file").value="";});
+el("export").onclick=()=>{const blob=new Blob([raw],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="FrankenFox-H2-diagnostics.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+el("clear").onclick=()=>{resetData();set("status","Snapshot cleared.");};
+if(supported)navigator.serial.addEventListener("disconnect",e=>{if(session&&e.target===session.port&&!busy)task(async()=>{await session.close();session=null;set("status","USB disconnected. Last snapshot retained.");});});
+controls();
+})();
+</script></body></html>

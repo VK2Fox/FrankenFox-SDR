@@ -9,9 +9,9 @@ import zipfile
 from splash_art import generate_splashes
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-release = "v0.9.0-alpha.1"
-embedded = "v3.0.0-ff.0.9.0"
-display = "FF 0.9.0"
+release = "v0.10.0-alpha.1"
+embedded = "v3.0.0-ff.0.10.0"
+display = "FF 0.10.0"
 prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
 dist.mkdir(parents=True, exist_ok=True)
@@ -32,6 +32,7 @@ shutil.copytree(src / "flashing/driver", stage / "driver", dirs_exist_ok=True)
 for tool in (ROOT / "tools").glob("FrankenFox-Manager.*"):
     shutil.copy2(tool, stage)
 shutil.copy2(ROOT / "tools/FrankenFox-Workbench.html", stage)
+shutil.copy2(ROOT / "tools/FrankenFox-HamHub.html", stage)
 shutil.copy2(ROOT / "README.md", stage)
 shutil.copy2(ROOT / "docs/MESH_RADIO.md", stage)
 shutil.copy2(ROOT / "LICENSE", stage)
@@ -80,5 +81,5 @@ def source_filter(info):
     return info
 with tarfile.open(dist / f"{prefix}-corresponding-source.tar.gz", "w:gz") as t:
     t.add(src, arcname="upstream", filter=source_filter)
-    for name in ("patches", "scripts", "tools", "docs", "README.md", "LICENSE"):
+    for name in ("patches", "scripts", "tools", "docs", "tests", "README.md", "LICENSE"):
         t.add(ROOT / name, arcname=f"frankenfox/{name}")
