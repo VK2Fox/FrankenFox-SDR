@@ -1,9 +1,9 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.2.0 branding preview — experimental.** Uses Mayhem v3.0.0
+**v0.3.0 interface preview — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
-The patch puts receive, scanner, spectrum sweep, capture and RF tools first on the home menu and adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
+The H2 home menu presents eight larger tiles: Receive, Scanner, Spectrum, Capture, RF Tools, Settings, More Apps, and HackRF. More Apps groups Transceiver, Transmit, Replay, Games, and external apps previously on Home. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
 
 ## Build
 GitHub Actions runs the pinned upstream Docker toolchain with a 1 MiB firmware
@@ -26,7 +26,7 @@ Close PuTTY and browser serial tabs. Normal mode (1D50:6018) uses USB Serial CDC
 HackRF mode (1D50:6089) and LPC DFU (1FC9:000C) use WinUSB.
 The manager uses PowerShell 2.0-compatible syntax, not browser Web Serial.
 It offers read-only serial diagnostics, USB identification, full tool-addressable SPI flash
-backup (2 MiB for board ID 2, 1 MiB for board ID 4), temporary RAM recovery and explicitly confirmed flashing. One H2 owner has confirmed backup, flash and normal reboot with the alpha.1 software and updated manager on Windows 7; the new branding build has not been hardware tested. If needed, use the proven official Mayhem batch file
+backup (2 MiB for board ID 2, 1 MiB for board ID 4), temporary RAM recovery and explicitly confirmed flashing. One H2 owner confirmed backup, flash and normal reboot with v0.1 and the updated manager on Windows 7, and confirmed v0.2 branding. The v0.3 interface has not yet been tested on physical hardware. If needed, use the proven official Mayhem batch file
 and original release to recover. Verify the COM port belongs to the H2.
 
 Backup the SD card separately. To restore the original firmware use the
@@ -36,7 +36,7 @@ existing user recordings or configuration without a backup.
 
 ## Next development
 - H2 boot/cold reset, RF RX, USB and SD hardware acceptance tests.
-- Simple/advanced UI, consistent RF controls, Australian amateur presets.
+- Validate the new home and More Apps layout; consistent RF controls and Australian amateur presets.
 - Saved scans, RF analysis and a HamHub management interface.
 - Digital receive feasibility and processor budget tests; no promise of voice decoding.
 

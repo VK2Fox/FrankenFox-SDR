@@ -14,6 +14,19 @@ index 86e188b..f5859b1 100644
      "#****** Mayhem Community ******",
      " ",
      "  https://discord.hackrf.app",
+diff --git a/firmware/application/apps/ui_settings.hpp b/firmware/application/apps/ui_settings.hpp
+index cc2e7fe..e39a1b9 100644
+--- a/firmware/application/apps/ui_settings.hpp
++++ b/firmware/application/apps/ui_settings.hpp
+@@ -999,7 +999,7 @@ class SetThemeView : public View {
+         {UI_POS_X(0), 4 * 16},
+         (size_t)(screen_width / 8),
+         {
+-            {"Default - Grey", 0},
++            {"FrankenFox Blue", 0},
+             {"Yellow", 1},
+             {"Aqua", 2},
+             {"Green", 3},
 diff --git a/firmware/application/bitmap.hpp b/firmware/application/bitmap.hpp
 index f58938d..e3b352d 100644
 --- a/firmware/application/bitmap.hpp
@@ -275,35 +288,266 @@ index 61120b5..328e999 100644
  }
  
  /* Clock scheme after exiting bootloader in SPIFI mode:
+diff --git a/firmware/application/theme.cpp b/firmware/application/theme.cpp
+index 4331925..6328acb 100644
+--- a/firmware/application/theme.cpp
++++ b/firmware/application/theme.cpp
+@@ -339,132 +339,132 @@ ThemeDefault::ThemeDefault() {
+     bg_lightest = new Style{
+         .font = font::fixed_8x16,
+         .background = Color::white(),
+-        .foreground = Color::black(),
++        .foreground = {8, 18, 32},
+     };
+     bg_lightest_small = new Style{
+         .font = font::fixed_5x8,
+         .background = Color::white(),
+-        .foreground = Color::black(),
++        .foreground = {8, 18, 32},
+     };
+     bg_light = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::light_grey(),
++        .background = {52, 92, 130},
+         .foreground = Color::white(),
+     };
+     bg_medium = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::grey(),
++        .background = {38, 76, 112},
+         .foreground = Color::white(),
+     };
+     bg_dark = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::dark_grey(),
++        .background = {25, 53, 82},
+         .foreground = Color::white(),
+     };
+     bg_darker = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::darker_grey(),
++        .background = {15, 34, 55},
+         .foreground = Color::white(),
+     };
+ 
+     bg_darkest = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::white(),
+     };
+     bg_darkest_small = new Style{
+         .font = font::fixed_5x8,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::white(),
+     };
+ 
+     bg_important_small = new Style{
+         .font = font::fixed_5x8,
+         .background = Color::yellow(),
+-        .foreground = Color::black(),
++        .foreground = {8, 18, 32},
+     };
+ 
+     error_dark = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::red(),
+     };
+     warning_dark = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::yellow(),
+     };
+     ok_dark = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::green(),
+     };
+ 
+     fg_dark = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
+-        .foreground = Color::dark_grey(),
++        .background = {8, 18, 32},
++        .foreground = {112, 150, 182},
+     };
+     fg_medium = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
+-        .foreground = Color::grey(),
++        .background = {8, 18, 32},
++        .foreground = {149, 180, 210},
+     };
+     fg_light = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
+-        .foreground = Color::light_grey(),
++        .background = {8, 18, 32},
++        .foreground = {151, 182, 212},
+     };
+ 
+     fg_red = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::red(),
+     };
+     fg_green = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::green(),
+     };
+     fg_yellow = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::yellow(),
+     };
+     fg_orange = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::orange(),
+     };
+     fg_blue = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
+-        .foreground = Color::blue(),
++        .background = {8, 18, 32},
++        .foreground = {92, 176, 255},
+     };
+     fg_cyan = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::cyan(),
+     };
+     fg_darkcyan = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::dark_cyan(),
+     };
+     fg_magenta = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::black(),
++        .background = {8, 18, 32},
+         .foreground = Color::magenta(),
+     };
+ 
+     option_active = new Style{
+         .font = font::fixed_8x16,
+-        .background = Color::blue(),
++        .background = {24, 95, 157},
+         .foreground = Color::white(),
+     };
+ 
+     status_active = new Color{0, 255, 0};  // green, the status bar icons when active
+-    bg_table_header = new Color{0, 0, 255};
++    bg_table_header = new Color{24, 95, 157};
+ }
+ 
+ ThemeGreen::ThemeGreen() {
+diff --git a/firmware/application/ui/ui_btngrid.cpp b/firmware/application/ui/ui_btngrid.cpp
+index 97bcaa7..b4ae3f6 100644
+--- a/firmware/application/ui/ui_btngrid.cpp
++++ b/firmware/application/ui/ui_btngrid.cpp
+@@ -214,6 +214,12 @@ void BtnGridView::update_items() {
+     size_t i = 0;
+ 
+     Color bg_color = portapack::persistent_memory::menu_color();
++    // Interpret the legacy default grey as the new blue palette. Do not change
++    // persistent memory or override a deliberately selected custom colour.
++    if (portapack::persistent_memory::ui_theme_id() == Theme::DefaultGrey &&
++        bg_color.v == Color::grey().v) {
++        bg_color = Theme::getInstance()->bg_medium->background;
++    }
+ 
+     for (auto& item : menu_item_views) {
+         if ((i + offset) >= menu_items.size()) {
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..400727b 100644
+index 6184e7f..8d6f879 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
-@@ -101,16 +101,16 @@ namespace ui {
+@@ -98,19 +98,24 @@ namespace pmem = portapack::persistent_memory;
+ 
+ namespace ui {
+ 
++// Internal-only menu location; existing external application locations stay unchanged.
++static constexpr auto more_apps_location = static_cast<app_location_t>(8);
++
  // TODO(u-foka): Check consistency of command names (where we add rx/tx postfix)
  const NavigationView::AppList NavigationView::appList = {
      /* HOME ******************************************************************/
--    {nullptr, "Receive", HOME, Color::cyan(), &bitmap_icon_receivers, new ViewFactory<ReceiversMenuView>()},
+     {nullptr, "Receive", HOME, Color::cyan(), &bitmap_icon_receivers, new ViewFactory<ReceiversMenuView>()},
 -    {nullptr, "Transmit", HOME, Color::cyan(), &bitmap_icon_transmit, new ViewFactory<TransmittersMenuView>()},
 -    {nullptr, "Transceiver", HOME, Color::cyan(), &bitmap_icon_transceivers, new ViewFactory<TransceiversMenuView>()},
 -    {"recon", "Recon", HOME, Color::green(), &bitmap_icon_scanner, new ViewFactory<ReconView>()},
-+    {nullptr, "Radio RX", HOME, Color::cyan(), &bitmap_icon_receivers, new ViewFactory<ReceiversMenuView>()},
-+    {"recon", "Scanner", HOME, Color::green(), &bitmap_icon_scanner, new ViewFactory<ReconView>()},
-+    {"lookingglass", "Spectrum", HOME, Color::green(), &bitmap_icon_looking, new ViewFactory<GlassView>()},
-     {"capture", "Capture", HOME, Color::red(), &bitmap_icon_capture, new ViewFactory<CaptureAppView>()},
-+    {nullptr, "RF Tools", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
-+    {nullptr, "Settings", HOME, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
-+    {nullptr, "Transceiver", HOME, Color::cyan(), &bitmap_icon_transceivers, new ViewFactory<TransceiversMenuView>()},
-+    {nullptr, "Transmit", HOME, Color::cyan(), &bitmap_icon_transmit, new ViewFactory<TransmittersMenuView>()},
-     {"replay", "Replay", HOME, Color::green(), &bitmap_icon_replay, new ViewFactory<PlaylistView>()},
+-    {"capture", "Capture", HOME, Color::red(), &bitmap_icon_capture, new ViewFactory<CaptureAppView>()},
+-    {"replay", "Replay", HOME, Color::green(), &bitmap_icon_replay, new ViewFactory<PlaylistView>()},
 -    {"lookingglass", "Looking Glass", HOME, Color::green(), &bitmap_icon_looking, new ViewFactory<GlassView>()},
 -    {nullptr, "Utilities", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
-     {nullptr, "Games", HOME, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
--    {nullptr, "Settings", HOME, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
+-    {nullptr, "Games", HOME, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
++    {"recon", "Scanner", HOME, Color::cyan(), &bitmap_icon_scanner, new ViewFactory<ReconView>()},
++    {"lookingglass", "Spectrum", HOME, Color::cyan(), &bitmap_icon_looking, new ViewFactory<GlassView>()},
++    {"capture", "Capture", HOME, Color::cyan(), &bitmap_icon_capture, new ViewFactory<CaptureAppView>()},
++    {nullptr, "RF Tools", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
+     {nullptr, "Settings", HOME, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
++    {nullptr, "More Apps", HOME, Color::cyan(), &bitmap_icon_dir, new ViewFactory<MoreAppsMenuView>()},
++    /* MORE APPS *************************************************************/
++    {nullptr, "Transceiver", more_apps_location, Color::orange(), &bitmap_icon_transceivers, new ViewFactory<TransceiversMenuView>()},
++    {nullptr, "Transmit", more_apps_location, Color::orange(), &bitmap_icon_transmit, new ViewFactory<TransmittersMenuView>()},
++    {"replay", "Replay", more_apps_location, Color::orange(), &bitmap_icon_replay, new ViewFactory<PlaylistView>()},
++    {nullptr, "Games", more_apps_location, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
      /* RX ********************************************************************/
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
-@@ -1255,20 +1255,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1045,6 +1050,22 @@ void AppSearchResultsView::on_populate() {
+     }
+ }
+ 
++/* MoreAppsMenuView ******************************************************/
++
++MoreAppsMenuView::MoreAppsMenuView(NavigationView& nav)
++    : nav_(nav) {
++    set_max_rows(2);
++}
++
++void MoreAppsMenuView::on_populate() {
++    if (pmem::show_gui_return_icon()) {
++        add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
++    }
++    add_apps(nav_, *this, more_apps_location);
++    // Preserve apps installed with the original HOME location.
++    add_external_items(nav_, app_location_t::HOME, *this, 0, false);
++}
++
+ /* SystemMenuView ********************************************************/
+ 
+ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1086,13 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+ 
+ SystemMenuView::SystemMenuView(NavigationView& nav)
+     : nav_(nav) {
+-    set_btn_height_fixed((screen_height - 16 - 16) / 6);  // this is for main menu height, to fill the screen
++    set_btn_height_fixed((screen_height - 16 - 16) / 4);  // eight large tiles above the information bar
+     set_max_rows(2);                                      // allow wider buttons
+     show_arrows_enabled(false);
+ }
+ 
+ void SystemMenuView::on_populate() {
+     add_apps(nav_, *this, HOME);
+-    add_external_items(nav_, app_location_t::HOME, *this, 0);
+     add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
+ }
+ 
+@@ -1255,20 +1275,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();
@@ -331,6 +575,27 @@ index 6184e7f..400727b 100644
  }
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
+diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
+index 1965a1c..085e8d9 100644
+--- a/firmware/application/ui_navigation.hpp
++++ b/firmware/application/ui_navigation.hpp
+@@ -446,6 +446,16 @@ class GamesMenuView : public BtnGridView {
+     void on_populate() override;
+ };
+ 
++class MoreAppsMenuView : public BtnGridView {
++   public:
++    MoreAppsMenuView(NavigationView& nav);
++    std::string title() const override { return "More Apps"; }
++
++   private:
++    NavigationView& nav_;
++    void on_populate() override;
++};
++
+ class SystemMenuView : public BtnGridView {
+    public:
+     SystemMenuView(NavigationView& nav);
 diff --git a/firmware/graphics/titlebar_image.png b/firmware/graphics/titlebar_image.png
 index 2c65c09428ee08bdc86ff495449f1f3c6305c7f2..25dc101eab06662da7b1cea08079f7aca0e4af34 100644
 GIT binary patch

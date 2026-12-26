@@ -25,7 +25,7 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  publish-branding:
+  publish-interface:
     if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
@@ -33,12 +33,12 @@ jobs:
       contents: write
       actions: read
     concurrency:
-      group: frankenfox-v0.2.0-alpha.1
+      group: frankenfox-v0.3.0-alpha.1
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: v0.2.0-alpha.1
+      TAG: v0.3.0-alpha.1
     steps:
       - name: Download firmware and SD files from this build
         uses: actions/download-artifact@v4
@@ -85,10 +85,12 @@ jobs:
               logo = re.search(r'bitmap_titlebar_image_data\[\] = \{(.*?)\};', bitmap, re.S).group(1)
               pixels = bytes(int(v, 16) for v in re.findall(r'0x([0-9A-Fa-f]{2})', logo))
               assert len(pixels) == 160 and pixels in image, 'FrankenFox logo missing from firmware'
-              assert b'v3.0.0-ff.0.2.0' in image, 'Unexpected firmware version'
+              assert b'v3.0.0-ff.0.3.0' in image, 'Unexpected firmware version'
+              assert b'More Apps' in image, 'New menu missing from firmware'
+              assert b'FrankenFox Blue' in image, 'New theme missing from firmware'
           PY
           sha256sum FrankenFox-SDR-H2-manager.zip FrankenFox-SDR-H2-SD-no-map.zip FrankenFox-SDR-corresponding-source.tar.gz > SHA256SUMS.txt
-      - name: Publish branding preview
+      - name: Publish interface preview
         shell: bash
         run: |
           set -euo pipefail
@@ -97,13 +99,16 @@ jobs:
             exit 0
           fi
           cat > release-notes.md <<'EOF'
-          FrankenFox SDR branding preview for HackRF One / PortaPack H2, based on Mayhem v3.0.0.
+          FrankenFox SDR interface preview for HackRF One / PortaPack H2, based on Mayhem v3.0.0.
 
-          - New embedded FrankenFox SDR logo in the home title bar, early boot splash and SD splash overlay.
-          - Firmware version v3.0.0-ff.0.2.0, with existing Mayhem attribution and USB protocol preserved.
+          - Eight large home tiles: Receive, Scanner, Spectrum, Capture, RF Tools, Settings, More Apps and HackRF.
+          - More Apps groups Transceiver, Transmit, Replay, Games and external HOME apps.
+          - FrankenFox Blue replaces the legacy grey default palette; other existing theme slots stay available.
+          - Existing embedded FrankenFox SDR boot and title artwork retained.
+          - Firmware version v3.0.0-ff.0.3.0, with existing Mayhem attribution and USB protocol preserved.
           - Updated Windows 7 manager includes SHA-256 compatibility and board-aware backup validation.
           - Matching SD applications, firmware, checksums and corresponding GPL source.
 
-          One H2 owner confirmed backup, flash and normal restart with alpha.1 and the updated manager. This new version has not been tested on physical hardware. Back up both SPI flash and SD card, retain official Mayhem recovery tools, extract the manager ZIP and use its confirmed flash option. Use matching SD files. No RF drivers or CPLD firmware changed.
+          An H2 owner confirmed backup, flash and normal restart with v0.1 and the updated manager, and confirmed the branding in v0.2. The v0.3 interface has not been physically tested. Back up both SPI flash and SD card, retain official Mayhem recovery tools, extract the manager ZIP and use its confirmed flash option. Use matching SD files. No RF drivers or CPLD firmware changed.
           EOF
-          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title 'FrankenFox SDR v0.2.0-alpha.1 – H2 branding preview' --notes-file release-notes.md --prerelease
+          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title 'FrankenFox SDR v0.3.0-alpha.1 – H2 interface preview' --notes-file release-notes.md --prerelease
