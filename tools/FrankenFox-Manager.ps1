@@ -6,9 +6,9 @@ Set-Location $root
 $firmware = Join-Path $root 'firmware'
 $utils = Join-Path $root 'utils'
 $releaseFile = Join-Path $root 'RELEASE.txt'
-$releaseName = 'v0.7.0-alpha.2'
-$expectedFirmware = 'v3.0.0-ff.0.7.0-r2'
-$expectedDisplay = 'FF 0.7.0'
+$releaseName = 'v0.8.0-alpha.1'
+$expectedFirmware = 'v3.0.0-ff.0.8.0'
+$expectedDisplay = 'FF 0.8.0'
 function PackageIdentity {
     if (!(Test-Path -LiteralPath $releaseFile -PathType Leaf)) { throw 'Missing RELEASE.txt. Extract the full versioned ZIP into a new folder.' }
     $metadata = Get-Content -LiteralPath $releaseFile

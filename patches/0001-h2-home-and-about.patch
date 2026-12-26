@@ -11,7 +11,7 @@ index 95adb3d..4fc5a8b 100644
  	protocols/aprs.cpp
  	protocols/ax25.cpp
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..9d75fed 100644
+index 86e188b..2470f48 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
 @@ -8,6 +8,12 @@ namespace ui {
@@ -21,7 +21,7 @@ index 86e188b..9d75fed 100644
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
-+    "FrankenFox v0.7.0",
++    "FrankenFox v0.8.0",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
@@ -1113,6 +1113,28 @@ index f36e366..b0f4c17 100644
      RSSIGraph rssi_graph{
          {0, 50, screen_width, 30},
      };
+diff --git a/firmware/application/file_path.cpp b/firmware/application/file_path.cpp
+index 982d82b..0adc352 100644
+--- a/firmware/application/file_path.cpp
++++ b/firmware/application/file_path.cpp
+@@ -44,7 +44,7 @@ const std::filesystem::path samples_dir = u"SAMPLES";
+ const std::filesystem::path screenshots_dir = u"SCREENSHOTS";
+ const std::filesystem::path settings_dir = u"SETTINGS";
+ const std::filesystem::path spectrum_dir = u"SPECTRUM";
+-const std::filesystem::path splash_dir = u"SPLASH";
++const std::filesystem::path splash_dir = u"FFSPLASH";
+ const std::filesystem::path sstv_dir = u"SSTV";
+ const std::filesystem::path wav_dir = u"WAV";
+ const std::filesystem::path whipcalc_dir = u"WHIPCALC";
+@@ -54,7 +54,7 @@ const std::filesystem::path subghz_dir = u"SUBGHZ";
+ const std::filesystem::path tpms_dir = u"TPMS";
+ const std::filesystem::path waterfalls_dir = u"WATERFALLS";
+ const std::filesystem::path macaddress_dir = u"MACADDRESS";
+-const std::filesystem::path splash_dot_bmp = u"/splash.bmp";
++const std::filesystem::path splash_dot_bmp = u"/ffboot.bmp";
+ const std::filesystem::path keeloq_keys_dir = u"KEELOQKEYS";
+ const std::filesystem::path keeloq_remotes_dir = u"KEELOQREMOTES";
+ const std::filesystem::path secplus_dir = u"SECPLUS";
 diff --git a/firmware/application/portapack.cpp b/firmware/application/portapack.cpp
 index 61120b5..328e999 100644
 --- a/firmware/application/portapack.cpp
@@ -1371,7 +1393,7 @@ index cd76ee1..9463d9d 100644
  
      app.seek(0);
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..b86131d 100644
+index 6184e7f..2ec2d16 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
 @@ -52,7 +52,6 @@
@@ -1629,7 +1651,7 @@ index 6184e7f..b86131d 100644
      add_child(&info_view);
      info_view.set_parent_rect(
          {{0, screen_height - 16},
-@@ -1255,20 +1402,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1402,22 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();
@@ -1640,12 +1662,16 @@ index 6184e7f..b86131d 100644
 -    std::filesystem::path path{};
 -    get_random_splash_file(path);
 -    if (portapack::display.draw_bmp_from_sdcard_file({0, 0}, path)) return;
-+    // Preserve any SD splash as a background, but always display the firmware brand.
-+    if (!portapack::display.draw_bmp_from_sdcard_file({0, 0}, splash_dot_bmp)) {
++    // Dedicated FrankenFox paths ignore all legacy Mayhem startup art.
++    if (portapack::display.draw_bmp_from_sdcard_file({0, 0}, splash_dot_bmp))
++        return;
++    {
 +        std::filesystem::path path{};
 +        get_random_splash_file(path);
-+        portapack::display.draw_bmp_from_sdcard_file({0, 0}, path);
++        if (portapack::display.draw_bmp_from_sdcard_file({0, 0}, path))
++            return;
 +    }
++    // No SD artwork: retain the embedded FrankenFox logo.
      portapack::display.draw_bitmap({screen_width / 2 - ((bitmap_titlebar_image.size.width() * 3) / 2),
                                      screen_height / 2},
                                     bitmap_titlebar_image.size,
@@ -1658,7 +1684,7 @@ index 6184e7f..b86131d 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..98e9c1c 100644
+index 1965a1c..837b560 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
 @@ -211,6 +211,7 @@ class StatusTray : public View {
@@ -1682,7 +1708,7 @@ index 1965a1c..98e9c1c 100644
      Text version{
          {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
 -        VERSION_STRING};
-+        "FF 0.7.0"};
++        "FF 0.8.0"};
 +
 +    Text battery_meter{
 +        {88, 0, 8 * 8, 16},

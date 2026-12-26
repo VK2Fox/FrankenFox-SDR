@@ -6,11 +6,12 @@ import shutil
 import sys
 import tarfile
 import zipfile
+from splash_art import generate_splashes
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-release = "v0.7.0-alpha.2"
-embedded = "v3.0.0-ff.0.7.0-r2"
-display = "FF 0.7.0"
+release = "v0.8.0-alpha.1"
+embedded = "v3.0.0-ff.0.8.0"
+display = "FF 0.8.0"
 prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
 dist.mkdir(parents=True, exist_ok=True)
@@ -37,11 +38,11 @@ shutil.copy2(ROOT / "LICENSE", stage)
 release_info = f"Release={release}\nEmbeddedVersion={embedded}\nDisplayVersion={display}\n"
 (stage / "RELEASE.txt").write_text(release_info, encoding="ascii")
 sd = dist / "sdcard"
-# Do not copy the bundled Mayhem startup graphics over users' artwork.
+# The new firmware uses only FFSPLASH and ffboot.bmp, so legacy startup
+# images can remain on the user's card without appearing on FrankenFox.
 shutil.copytree(src / "sdcard", sd, dirs_exist_ok=True,
-                ignore=shutil.ignore_patterns("mayhem-default.bmp", "mayhem-mt.bmp"))
-for stock in ("mayhem-default.bmp", "mayhem-mt.bmp"):
-    (sd / "SPLASH" / stock).unlink(missing_ok=True)
+                ignore=shutil.ignore_patterns("SPLASH", "splash.bmp"))
+generate_splashes(src, sd)
 (sd / "FF_RELEASE.txt").write_text(release_info, encoding="ascii")
 apps = sd / "APPS"
 apps.mkdir(exist_ok=True)
