@@ -9,9 +9,9 @@ import zipfile
 from splash_art import generate_splashes
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-release = "v0.8.0-alpha.1"
-embedded = "v3.0.0-ff.0.8.0"
-display = "FF 0.8.0"
+release = "v0.9.0-alpha.1"
+embedded = "v3.0.0-ff.0.9.0"
+display = "FF 0.9.0"
 prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
 dist.mkdir(parents=True, exist_ok=True)
@@ -33,6 +33,7 @@ for tool in (ROOT / "tools").glob("FrankenFox-Manager.*"):
     shutil.copy2(tool, stage)
 shutil.copy2(ROOT / "tools/FrankenFox-Workbench.html", stage)
 shutil.copy2(ROOT / "README.md", stage)
+shutil.copy2(ROOT / "docs/MESH_RADIO.md", stage)
 shutil.copy2(ROOT / "LICENSE", stage)
 (fw / "SHA256SUMS.txt").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(fw.iterdir()) if p.suffix in (".bin", ".dfu")), encoding="ascii")
 release_info = f"Release={release}\nEmbeddedVersion={embedded}\nDisplayVersion={display}\n"
@@ -60,7 +61,7 @@ for app in ppma:
         header = f.read(16)
     if len(header) != 16 or struct.unpack_from("<II", header, 8) != (3, expected_version):
         raise SystemExit(f"Outdated or malformed external app: {app.name}")
-for required in ("foxhunt_rx.ppma", "ff_field_tools.ppma", "ff_repeaters.ppma", "ff_digital_sync.ppma", "ff_pager_activity.ppma"):
+for required in ("foxhunt_rx.ppma", "ff_field_tools.ppma", "ff_repeaters.ppma", "ff_digital_sync.ppma", "ff_pager_activity.ppma", "ff_mesh_survey.ppma"):
     if not (apps / required).is_file():
         raise SystemExit(f"Required SD application missing: {required}")
 updates = sd / "FIRMWARE"
@@ -79,5 +80,5 @@ def source_filter(info):
     return info
 with tarfile.open(dist / f"{prefix}-corresponding-source.tar.gz", "w:gz") as t:
     t.add(src, arcname="upstream", filter=source_filter)
-    for name in ("patches", "scripts", "tools", "README.md", "LICENSE"):
+    for name in ("patches", "scripts", "tools", "docs", "README.md", "LICENSE"):
         t.add(ROOT / name, arcname=f"frankenfox/{name}")

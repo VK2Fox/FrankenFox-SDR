@@ -1,8 +1,24 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.8.0 Splash Edition (alpha.1) — experimental.** Uses Mayhem v3.0.0
+**v0.9.0 Mesh Survey preview (alpha.1) — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
+## Mesh Survey (new in v9)
+Receive > Mesh Survey reuses the existing capture DSP to display live relative
+channel peak-power reports, session peak, above-threshold report count and
+fraction. Threshold is adjustable; retuning or changing RF gain/threshold resets
+the session and skips three settling reports. The fixed 750 kS/s sample rate is
+not an exact RF-channel filter bandwidth. Results are uncalibrated and are
+neither packet counts nor airtime/duty-cycle measurements. No data recording,
+message decoding, protocol identification or TX is implemented.
+
+Preset centres: MeshCore AU Mid 915.075 MHz, Narrow 916.575 MHz, Wide
+915.800 MHz; generic AU 915/433 band centres. For Meshtastic, tune manually to
+your own node's configured centre frequency. For a broader scan use Spectrum
+(Looking Glass) and select FF_AU_MESH / AU Mesh 915 (915–928 MHz).
+See [Mesh radio feasibility](docs/MESH_RADIO.md) for sources and next steps.
+Native MeshCore and Meshtastic firmware are not installable as H2 apps as-is.
+
 ## FrankenFox splash screens
 The early boot logo remains in firmware. The optional startup screen now uses
 three original 240x304 RGB BMP designs with the FrankenFox fox mark and
@@ -27,7 +43,7 @@ scripts/splash_art.py. No additional full-screen images consume SPI flash.
 
 New SD-based Field Tools: antenna starting lengths, wavelength, power after cable loss, SWR reflection, and 6m/2m/70cm reference ranges and calling presets. AU Radio > Repeaters searches imported analog FM repeater lists by callsign/location/state and band; use the PC Workbench to export a filtered WIA list (no database bundled). The Fox Hunt app displays current and resettable peak relative dB with existing history; audible strength is deferred. Battery diagnostics rescan supported sensors on opening; NO SENS means no supported sensor detected, BAT N/A means a sensor has no valid reading. No software-only estimate is invented.
 
-The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. AU Radio and RF Workbench are registered once on Home, rather than duplicated in Receive/RF Tools, to reduce flash usage; their app IDs remain unchanged. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.8.0 and the About screen identifies FrankenFox v0.8.0. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.8.0 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar and early boot screen display an original FrankenFox SDR pixel logo (cyan on the splash). Remaining application command names, USB protocol, hardware drivers and CPLD code are retained. The legacy TouchTune jukebox remote/transmit app (including its jamming function) is excluded from this 1 MiB H2 build to reclaim flash space; no other application is intentionally removed. This is not a new DSP engine or a verified TX lockout.
+The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. AU Radio and RF Workbench are registered once on Home, rather than duplicated in Receive/RF Tools, to reduce flash usage; their app IDs remain unchanged. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.9.0 and the About screen identifies FrankenFox v0.9.0. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.9.0 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar and early boot screen display an original FrankenFox SDR pixel logo (cyan on the splash). Remaining application command names, USB protocol, hardware drivers and CPLD code are retained. The legacy TouchTune jukebox remote/transmit app (including its jamming function) is excluded from this 1 MiB H2 build to reclaim flash space; no other application is intentionally removed. This is not a new DSP engine or a verified TX lockout.
 
 ## Fox Hunt and battery
 Home > Fox Hunt launches the existing receive-only foxhunt_rx.ppma app from
@@ -104,7 +120,7 @@ experimental prerelease, not a stable release. Do not flash unless the build suc
 ## Windows 7 / H2
 Extract the versioned manager ZIP into a new folder, not over an older
 installation. Run FrankenFox-Manager.bat from that folder. The title shows
-v0.8.0-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
+v0.9.0-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
 version without connecting to the H2. Option 5 repeats those checks before
 the existing backup and flash process. After restart, normal-mode option 1
 compares serial info with the expected version. Copy the matching versioned
@@ -116,7 +132,7 @@ PowerShell execution policy for compatibility; it does not change system policy.
 Manager hotfix: use older .NET-compatible SHA-256 cleanup (Close/Clear), preserving
 checksum verification. The backup also uses the bundled utility's full read range
 for the detected board ID and validates its exit status and byte count before writing.
-Use the complete v0.8.0 manager and SD packages together; do not mix versions.
+Use the complete v0.9.0 manager and SD packages together; do not mix versions.
 Close PuTTY and browser serial tabs. Normal mode (1D50:6018) uses USB Serial CDC;
 HackRF mode (1D50:6089) and LPC DFU (1FC9:000C) use WinUSB.
 The manager uses PowerShell 2.0-compatible syntax, not browser Web Serial.

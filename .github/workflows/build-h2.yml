@@ -25,7 +25,7 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  publish-branding:
+  publish-mesh-survey:
     if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
@@ -33,12 +33,12 @@ jobs:
       contents: write
       actions: read
     concurrency:
-      group: frankenfox-v0.8.0-alpha.1
+      group: frankenfox-v0.9.0-alpha.1
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: v0.8.0-alpha.1
+      TAG: v0.9.0-alpha.1
     steps:
       - name: Download firmware and SD files from this build
         uses: actions/download-artifact@v4
@@ -57,17 +57,17 @@ jobs:
           cd assets
           python3 - <<'PY'
           import hashlib, pathlib, zipfile, tarfile, re, struct
-          manager = 'FrankenFox-SDR-v0.8.0-alpha.1-H2-manager.zip'
-          sd = 'FrankenFox-SDR-v0.8.0-alpha.1-H2-SD-no-map.zip'
-          source = 'FrankenFox-SDR-v0.8.0-alpha.1-corresponding-source.tar.gz'
+          manager = 'FrankenFox-SDR-v0.9.0-alpha.1-H2-manager.zip'
+          sd = 'FrankenFox-SDR-v0.9.0-alpha.1-H2-SD-no-map.zip'
+          source = 'FrankenFox-SDR-v0.9.0-alpha.1-corresponding-source.tar.gz'
           expected = {manager, sd, source}
           assert {p.name for p in pathlib.Path('.').iterdir()} == expected
           with zipfile.ZipFile(manager) as z:
               assert z.testzip() is None
               names = set(z.namelist())
-              assert {'FrankenFox-Manager.bat','FrankenFox-Manager.ps1','FrankenFox-Workbench.html','RELEASE.txt','utils/hackrf_info.exe','utils/hackrf_spiflash.exe','utils/dfu-util-static.exe','firmware/frankenfox_hackrf.bin','firmware/hackrf_usb.dfu','firmware/SHA256SUMS.txt'} <= names
+              assert {'FrankenFox-Manager.bat','FrankenFox-Manager.ps1','FrankenFox-Workbench.html','MESH_RADIO.md','RELEASE.txt','utils/hackrf_info.exe','utils/hackrf_spiflash.exe','utils/dfu-util-static.exe','firmware/frankenfox_hackrf.bin','firmware/hackrf_usb.dfu','firmware/SHA256SUMS.txt'} <= names
               release_info = z.read('RELEASE.txt')
-              assert b'Release=v0.8.0-alpha.1' in release_info and b'EmbeddedVersion=v3.0.0-ff.0.8.0' in release_info and b'DisplayVersion=FF 0.8.0' in release_info
+              assert b'Release=v0.9.0-alpha.1' in release_info and b'EmbeddedVersion=v3.0.0-ff.0.9.0' in release_info and b'DisplayVersion=FF 0.9.0' in release_info
               image = z.read('firmware/frankenfox_hackrf.bin')
               assert len(image) == 1048576
               manifest = {}
@@ -81,12 +81,12 @@ jobs:
               assert z.read('FF_RELEASE.txt') == release_info
               assert z.read('FIRMWARE/frankenfox_hackrf.bin') == image
               ppma = [n for n in z.namelist() if n.startswith('APPS/') and n.endswith('.ppma')]
-              assert {'APPS/foxhunt_rx.ppma','APPS/ff_field_tools.ppma','APPS/ff_repeaters.ppma','APPS/ff_digital_sync.ppma','APPS/ff_pager_activity.ppma'} <= set(ppma)
-              expected_version = int(hashlib.md5(b'v3.0.0-ff.0.8.0\n').hexdigest()[:8], 16)
+              assert {'APPS/foxhunt_rx.ppma','APPS/ff_field_tools.ppma','APPS/ff_repeaters.ppma','APPS/ff_digital_sync.ppma','APPS/ff_pager_activity.ppma','APPS/ff_mesh_survey.ppma'} <= set(ppma)
+              expected_version = int(hashlib.md5(b'v3.0.0-ff.0.9.0\n').hexdigest()[:8], 16)
               for name in ppma:
                   header = z.read(name)[:16]
                   assert len(header) == 16 and struct.unpack_from('<II', header, 8) == (3, expected_version), f'Outdated application: {name}'
-              for app_name, tag in [('ff_digital_sync','PFDS'),('ff_pager_activity','PPO2')]:
+              for app_name, tag in [('ff_digital_sync','PFDS'),('ff_pager_activity','PPO2'),('ff_mesh_survey','PCAP')]:
                   app = z.read('APPS/'+app_name+'.ppma')
                   assert app[76:80] == tag.encode('ascii'), f'Missing bundled M4 tag {tag}'
                   m4_offset = struct.unpack_from('<I', app, 80)[0]
@@ -104,6 +104,7 @@ jobs:
               calls = z.read('FREQMAN/FF_AU_CALLS.TXT').decode()
               assert all(f'f={f},' in calls for f in (52525000, 146500000, 439000000, 145175000, 52050000))
               assert z.read('LOOKINGGLASS/FF_AU_AMATEUR.TXT').decode().splitlines() == ['50,54,AU 6m', '144,148,AU 2m', '430,450,AU 70cm']
+              assert z.read('LOOKINGGLASS/FF_AU_MESH.TXT').decode().splitlines() == ['915,928,AU Mesh 915']
               assert 'FREQMAN/FF_FAVOURITES.TXT' not in z.namelist(), 'Do not overwrite user favourites'
               assert 'FREQMAN/FF_AU_REPEATS.TXT' not in z.namelist(), 'Do not overwrite imported repeaters'
           with tarfile.open(source, 'r:gz') as t:
@@ -113,7 +114,7 @@ jobs:
               logo = re.search(r'bitmap_titlebar_image_data\[\] = \{(.*?)\};', bitmap, re.S).group(1)
               pixels = bytes(int(v, 16) for v in re.findall(r'0x([0-9A-Fa-f]{2})', logo))
               assert len(pixels) == 160 and pixels in image, 'FrankenFox logo missing from firmware'
-              assert b'v3.0.0-ff.0.8.0' in image and b'FF 0.8.0' in image, 'Unexpected firmware version'
+              assert b'v3.0.0-ff.0.9.0' in image and b'FF 0.9.0' in image, 'Unexpected firmware version'
               nav = t.extractfile('upstream/firmware/application/ui_navigation.cpp').read().decode()
               home = nav.split('void SystemMenuView::on_populate() {',1)[1].split('/* SystemView',1)[0]
               assert all(x in home for x in ('add_apps(nav_, *this, HOME)', 'insert_item({"Fox Hunt"', 'add_item({"Battery"')), 'Home shortcuts missing'
@@ -128,9 +129,10 @@ jobs:
               paths = t.extractfile('upstream/firmware/application/file_path.cpp').read().decode()
               assert 'splash_dir = u"FFSPLASH"' in paths and 'splash_dot_bmp = u"/ffboot.bmp"' in paths
               assert 'frankenfox/scripts/splash_art.py' in t.getnames()
+              assert 'frankenfox/docs/MESH_RADIO.md' in t.getnames()
           PY
-          sha256sum FrankenFox-SDR-v0.8.0-alpha.1-H2-manager.zip FrankenFox-SDR-v0.8.0-alpha.1-H2-SD-no-map.zip FrankenFox-SDR-v0.8.0-alpha.1-corresponding-source.tar.gz > SHA256SUMS.txt
-      - name: Publish FrankenFox splash edition
+          sha256sum FrankenFox-SDR-v0.9.0-alpha.1-H2-manager.zip FrankenFox-SDR-v0.9.0-alpha.1-H2-SD-no-map.zip FrankenFox-SDR-v0.9.0-alpha.1-corresponding-source.tar.gz > SHA256SUMS.txt
+      - name: Publish FrankenFox mesh survey
         shell: bash
         run: |
           set -euo pipefail
@@ -139,14 +141,19 @@ jobs:
             exit 0
           fi
           cat > release-notes.md <<'EOF'
-          FrankenFox SDR Splash Edition for HackRF One / PortaPack H2, based on the working v0.7.0-alpha.2.
+          FrankenFox SDR Mesh Survey preview for HackRF One / PortaPack H2, based on the working v0.8.0-alpha.1.
+
+          - New SD app Receive > Mesh Survey: receive-only, relative channel-power reports/peak, adjustable threshold, above-threshold report count and fraction. Existing capture DSP at 750 kS/s; no recording, message decoding, node IDs or transmission.
+          - MeshCore AU Mid (915.075 MHz), Narrow (916.575 MHz) and Wide (915.800 MHz) reception presets, AU 915/433 band-centre starting points, manual frequency for Meshtastic. Presets are survey centres, not protocol identification.
+          - New 915–928 MHz AU Mesh preset in Looking Glass spectrum analyser. Mesh radio feasibility notes and development roadmap included as MESH_RADIO.md in the manager archive.
+          - MeshCore and Meshtastic are not native supported H2 firmware; a software CSS modem or separate supported LoRa radio is needed. No companion connection or mesh node implemented in this build.
 
           - New Digital ID SD app with bundled receive-only M4 image PFDS: experimental DMR / P25 Phase 1 C4FM sync candidates at 4800 symbols/sec. Repeated hits within 2 seconds are required for a likely label; no voice, payload, talkgroups, trunking or Phase 2. Requires physical RF validation.
           - New Pager Activity SD app: aggregate POCSAG batch counts, sync and baud; no address/message display, storage or serial output. Original POCSAG receiver retained.
           - APRS monitor has a session packet count and opt-in log checkbox; Australian presets, existing station list and map remain.
           - Three new original FrankenFox splash screens: Blue (default), Amber, Green. All use the embedded fox mark and wordmark. Full-screen artwork lives on SD, not SPI flash.
           - Old Mayhem /splash.bmp and /SPLASH files are no longer read on boot; /ffboot.bmp and /FFSPLASH are used instead. If no valid SD splash is available, the embedded logo is shown. Existing splash settings still control display, selection and randomisation.
-          - Working v7 applications, home layout and app IDs unchanged.
+          - Working v8 applications, splash artwork, home layout and app IDs unchanged.
           - Battery behavior unchanged from v0.6.0.
           - Offline FrankenFox-Workbench.html in the manager ZIP: repeater CSV import/filter/export, band explorer, antenna length and RF power calculations, scan activity CSV summaries, local diagnostics-file viewing.
           - Flash-size correction: removed the legacy TouchTune jukebox remote/transmit app; 1 MiB flash limit and image verification remain unchanged.
@@ -158,7 +165,7 @@ jobs:
           - Corrected lower-voltage calculation and invalid ADC read handling. A supported MAX17055 or ADS1110 is required; some H2 units have no compatible sensor.
           - Every packaged .ppma is checked against the exact firmware build identifier; direct app shortcuts also reject outdated headers before loading.
           - Stock Mayhem splash BMPs are not shipped. Existing legacy files can remain on the card; back up any existing /ffboot.bmp before copying the new default.
-          - Home footer visibly reads FF 0.8.0; About also shows the fork version. Serial diagnostics retain the full upstream-compatible version v3.0.0-ff.0.8.0.
+          - Home footer visibly reads FF 0.9.0; About also shows the fork version. Serial diagnostics retain the full upstream-compatible version v3.0.0-ff.0.9.0.
           - Direct Home tiles AU Radio and RF Workbench retained. Settings and RF Tools stay in More Apps. The legacy TouchTune jukebox remote/transmit app is excluded to reclaim flash space; all other apps are retained. AU Radio and RF Workbench use single HOME registrations instead of duplicate Receive/RF Tools shortcuts.
           - Unique versioned ZIP names and matching RELEASE.txt / FF_RELEASE.txt. Manager shows its release, verifies the image hash and embedded version before flashing, and compares serial diagnostics with the expected version.
           - AU Radio contains a searchable imported repeater list shortcut and APRS monitor shortcut.
@@ -171,4 +178,4 @@ jobs:
 
           An H2 owner confirmed backup, flash and normal restart with v0.1 and the updated manager, and confirmed the branding in v0.2. The v0.3 interface has received positive user feedback. The new workbench, activity logger and APRS presets have not been physically tested. Back up both SPI flash and SD card, retain official Mayhem recovery tools, extract the manager ZIP and use its confirmed flash option. Use matching SD files. No RF drivers or CPLD firmware changed.
           EOF
-          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title 'FrankenFox SDR v0.8.0-alpha.1 – H2 Splash Edition' --notes-file release-notes.md --prerelease
+          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title 'FrankenFox SDR v0.9.0-alpha.1 – H2 Mesh Survey preview' --notes-file release-notes.md --prerelease

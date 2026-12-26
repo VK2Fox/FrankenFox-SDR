@@ -11,7 +11,7 @@ index 95adb3d..4fc5a8b 100644
  	protocols/aprs.cpp
  	protocols/ax25.cpp
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..2470f48 100644
+index 86e188b..1af98bf 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
 @@ -8,6 +8,12 @@ namespace ui {
@@ -21,7 +21,7 @@ index 86e188b..2470f48 100644
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
-+    "FrankenFox v0.8.0",
++    "FrankenFox v0.9.0",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
@@ -574,13 +574,14 @@ index 0868561..c8f6b0a 100644
      std::unique_ptr<APRSLogger> logger{};
  };
 diff --git a/firmware/application/external/external.cmake b/firmware/application/external/external.cmake
-index a4c7cb9..dc3b685 100644
+index a4c7cb9..8ff91b8 100644
 --- a/firmware/application/external/external.cmake
 +++ b/firmware/application/external/external.cmake
-@@ -67,6 +67,11 @@ set(EXTCPPSRC
+@@ -67,6 +67,12 @@ set(EXTCPPSRC
  	external/extsensors/ui_extsensors.hpp
  
  	#foxhunt 0
++	external/ff_mesh_survey/main.cpp
 +	external/ff_pager_activity/main.cpp
 +	external/ff_digital_sync/main.cpp
 +	external/ff_field_tools/main.cpp
@@ -589,10 +590,11 @@ index a4c7cb9..dc3b685 100644
  	external/foxhunt/main.cpp
  	external/foxhunt/ui_foxhunt_rx.cpp
  	external/foxhunt/ui_foxhunt_rx.hpp
-@@ -529,6 +534,10 @@ set(EXTCPPSRC
+@@ -529,6 +535,11 @@ set(EXTCPPSRC
  )
  
  set(EXTAPPLIST
++	ff_mesh_survey
 +	ff_pager_activity
 +	ff_digital_sync
 +	ff_field_tools
@@ -824,6 +826,159 @@ new file mode 100644
 index 0000000..573541a
 --- /dev/null
 +++ b/firmware/application/external/ff_field_tools/tier.txt
+@@ -0,0 +1 @@
++0
+diff --git a/firmware/application/external/ff_mesh_survey/main.cpp b/firmware/application/external/ff_mesh_survey/main.cpp
+new file mode 100644
+index 0000000..5fd7aa2
+--- /dev/null
++++ b/firmware/application/external/ff_mesh_survey/main.cpp
+@@ -0,0 +1,140 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ui.hpp"
++#include "ui_navigation.hpp"
++#include "external_app.hpp"
++#include "ui_receiver.hpp"
++#include "ui_freq_field.hpp"
++#include "ui_spectrum.hpp"
++#include "radio_state.hpp"
++#include "baseband_api.hpp"
++#include "oversample.hpp"
++#include "string_format.hpp"
++#include "ff_mesh_survey_stats.hpp"
++
++namespace ui::external_app::ff_mesh_survey {
++
++class MeshSurveyView : public View {
++public:
++    explicit MeshSurveyView(NavigationView& nav) : nav_{nav} {
++        // Use the existing Capture receive processor, without opening any
++        // recording stream or enabling audio. Same setup as Detector RX.
++        baseband::run_image(portapack::spi_flash::image_tag_capture);
++        portapack::receiver_model.set_modulation(ReceiverModel::Mode::Capture);
++        baseband::set_sample_rate(sample_rate, get_oversample_rate(sample_rate));
++        const auto actual = get_actual_sample_rate(sample_rate);
++        portapack::receiver_model.set_sampling_rate(actual);
++        portapack::receiver_model.set_baseband_bandwidth(filter_bandwidth_for_sampling_rate(actual));
++
++        add_children({&labels, &frequency, &amp, &lna, &vga, &rssi, &preset,
++                      &threshold, &current, &peak, &reports, &above, &percentage,
++                      &reset, &back});
++        frequency.set_step(1000);
++        preset.set_selected_index(1, false);
++        threshold.set_value(-55);
++        preset.on_change = [this](size_t, int32_t khz) {
++            if (khz) frequency.set_value(static_cast<rf::Frequency>(khz) * 1000);
++        };
++        frequency.updated = [this](rf::Frequency f) {
++            if (f != static_cast<rf::Frequency>(preset.selected_index_value()) * 1000)
++                preset.set_selected_index(0, false);
++            clear();
++        };
++        threshold.on_change = [this](int32_t) { clear(); };
++        reset.on_select = [this](Button&) { clear(); };
++        back.on_select = [this](Button&) { nav_.pop(); };
++        portapack::receiver_model.enable();
++        clear();
++    }
++
++    ~MeshSurveyView() {
++        portapack::receiver_model.disable();
++        baseband::shutdown();
++    }
++    std::string title() const override { return "Mesh Survey"; }
++    void focus() override { preset.focus(); }
++
++private:
++    static constexpr uint32_t sample_rate = 750000;
++    NavigationView& nav_;
++    RxRadioState radio_state_{915075000, 1750000, 3072000};
++    SurveyStats stats_{};
++    uint8_t last_lna_ = 0, last_vga_ = 0;
++    bool last_amp_ = false;
++
++    RxFrequencyField frequency{{0, 0}, nav_};
++    RFAmpField amp{{13 * 8, 0}};
++    LNAGainField lna{{15 * 8, 0}};
++    VGAGainField vga{{18 * 8, 0}};
++    RSSI rssi{{0, 20, 240, 8}};
++    Labels labels{
++        {{0, 36}, "Mesh RF energy - RX only", Color::cyan()},
++        {{0, 56}, "Preset:", Color::light_grey()},
++        {{0, 80}, "Threshold dB:", Color::light_grey()},
++        {{0, 108}, "Now (rel dB):", Color::light_grey()},
++        {{0, 128}, "Peak (rel dB):", Color::light_grey()},
++        {{0, 148}, "Reports:", Color::light_grey()},
++        {{0, 168}, "Above thresh:", Color::light_grey()},
++        {{0, 188}, "Above %:", Color::light_grey()},
++        {{0, 210}, "750 kS/s; ~100 ms peaks", Color::light_grey()},
++        {{0, 226}, "Not LoRa IDs or airtime.", Color::light_grey()},
++        {{0, 242}, "Meshtastic: tune node freq.", Color::light_grey()}
++    };
++    OptionsField preset{{64, 56}, 21, {
++        {"Custom", 0},
++        {"MC AU Mid", 915075},
++        {"MC AU Narrow", 916575},
++        {"MC AU Wide", 915800},
++        {"AU 915 band centre", 921500},
++        {"AU 433 band centre", 433920}
++    }};
++    NumberField threshold{{128, 80}, 4, {-100, 20}, 1, ' '};
++    Text current{{128, 108, 112, 16}, "-"};
++    Text peak{{128, 128, 112, 16}, "-"};
++    Text reports{{128, 148, 112, 16}, "0"};
++    Text above{{128, 168, 112, 16}, "0"};
++    Text percentage{{128, 188, 112, 16}, "-"};
++    Button reset{{0, 264, 112, 28}, "Reset"};
++    Button back{{128, 264, 112, 28}, "Back"};
++
++    void clear() {
++        stats_.reset();
++        last_lna_ = portapack::receiver_model.lna();
++        last_vga_ = portapack::receiver_model.vga();
++        last_amp_ = portapack::receiver_model.rf_amp();
++        current.set("-");
++        peak.set("-");
++        reports.set("0");
++        above.set("0");
++        percentage.set("-");
++    }
++    MessageHandlerRegistration channel_stats{
++        Message::ID::ChannelStatistics,
++        [this](const Message* p) {
++            const auto& s = static_cast<const ChannelStatisticsMessage*>(p)->statistics;
++            if (last_lna_ != portapack::receiver_model.lna() ||
++                last_vga_ != portapack::receiver_model.vga() ||
++                last_amp_ != portapack::receiver_model.rf_amp())
++                clear();
++            if (!s.count || !stats_.observe(s.max_db, threshold.value()))
++                return;
++            current.set(to_string_dec_int(s.max_db));
++            peak.set(to_string_dec_int(stats_.peak));
++            reports.set(to_string_dec_uint(stats_.reports));
++            above.set(to_string_dec_uint(stats_.above));
++            percentage.set(to_string_dec_uint(stats_.above_percent()) + "%");
++        }};
++};
++void initialize_app(NavigationView& nav) { nav.push<MeshSurveyView>(); }
++}
++extern "C" {
++__attribute__((section(".external_app.app_ff_mesh_survey.application_information"), used))
++application_information_t _application_information_ff_mesh_survey = {
++    (uint8_t*)0x00000000,
++    ui::external_app::ff_mesh_survey::initialize_app,
++    CURRENT_HEADER_VERSION, VERSION_MD5, "Mesh Survey",
++    {0,0,0,0,0x18,0x18,0x24,0x24,0x42,0x42,0x81,0x81,0x42,0x42,0x24,0x24,
++     0x18,0x18,0x24,0x24,0x42,0x42,0x81,0x81,0x42,0x42,0x24,0x24,0x18,0x18,0,0},
++    ui::Color::cyan().v, app_location_t::RX, -1,
++    {'P','C','A','P'}, 0
++};
++}
+diff --git a/firmware/application/external/ff_mesh_survey/tier.txt b/firmware/application/external/ff_mesh_survey/tier.txt
+new file mode 100644
+index 0000000..573541a
+--- /dev/null
++++ b/firmware/application/external/ff_mesh_survey/tier.txt
 @@ -0,0 +1 @@
 +0
 diff --git a/firmware/application/external/ff_pager_activity/main.cpp b/firmware/application/external/ff_pager_activity/main.cpp
@@ -1684,7 +1839,7 @@ index 6184e7f..2ec2d16 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..837b560 100644
+index 1965a1c..c19437f 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
 @@ -211,6 +211,7 @@ class StatusTray : public View {
@@ -1708,7 +1863,7 @@ index 1965a1c..837b560 100644
      Text version{
          {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
 -        VERSION_STRING};
-+        "FF 0.8.0"};
++        "FF 0.9.0"};
 +
 +    Text battery_meter{
 +        {88, 0, 8 * 8, 16},
@@ -1976,6 +2131,48 @@ index 0000000..aaa0e94
 +    }
 +};
 +}
+diff --git a/firmware/common/ff_mesh_survey_stats.hpp b/firmware/common/ff_mesh_survey_stats.hpp
+new file mode 100644
+index 0000000..14df50c
+--- /dev/null
++++ b/firmware/common/ff_mesh_survey_stats.hpp
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <cstdint>
++
++namespace ui::external_app::ff_mesh_survey {
++// Counts peak-power reports, not packets or on-air duty cycle.
++struct SurveyStats {
++    static constexpr uint32_t limit = 1000000;
++    uint32_t reports = 0;
++    uint32_t above = 0;
++    int32_t peak = -120;
++    uint8_t settling = 3;
++
++    void reset() { *this = SurveyStats{}; }
++
++    bool observe(int32_t db, int32_t threshold) {
++        if (settling) {
++            --settling;
++            return false;
++        }
++        if (reports == limit)
++            return false;
++        if (!reports || db > peak)
++            peak = db;
++        ++reports;
++        if (db >= threshold)
++            ++above;
++        return true;
++    }
++
++    uint32_t above_percent() const {
++        return reports ? (above * 100U + reports / 2U) / reports : 0U;
++    }
++};
++}
 diff --git a/firmware/common/i2cdev_ads1110.cpp b/firmware/common/i2cdev_ads1110.cpp
 index 8583e3b..a9ebdb6 100644
 --- a/firmware/common/i2cdev_ads1110.cpp
@@ -2214,6 +2411,13 @@ index 0000000..f3e62c7
 +50,54,AU 6m
 +144,148,AU 2m
 +430,450,AU 70cm
+diff --git a/sdcard/LOOKINGGLASS/FF_AU_MESH.TXT b/sdcard/LOOKINGGLASS/FF_AU_MESH.TXT
+new file mode 100644
+index 0000000..e8322e2
+--- /dev/null
++++ b/sdcard/LOOKINGGLASS/FF_AU_MESH.TXT
+@@ -0,0 +1 @@
++915,928,AU Mesh 915
 diff --git a/tools/test_ff_digital_sync.cpp b/tools/test_ff_digital_sync.cpp
 new file mode 100644
 index 0000000..3ede3f7
@@ -2244,4 +2448,32 @@ index 0000000..3ede3f7
 + assert(d.p25_hits()==2 && d.p25_active() && d.dmr_hits()==0);
 + d.reset(); for(unsigned j=0;j<50000;++j)d.push(.01f); assert(!d.p25_hits()&&!d.dmr_hits());
 + std::cout<<"Sync positive, inverted, repeated, timeout, reset and low-amplitude rejection passed.\n";
++}
+diff --git a/tools/test_ff_mesh_survey.cpp b/tools/test_ff_mesh_survey.cpp
+new file mode 100644
+index 0000000..126c267
+--- /dev/null
++++ b/tools/test_ff_mesh_survey.cpp
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ff_mesh_survey_stats.hpp"
++#include <cassert>
++#include <iostream>
++
++int main() {
++    ui::external_app::ff_mesh_survey::SurveyStats s;
++    assert(s.above_percent() == 0);
++    for (unsigned i = 0; i < 3; ++i) assert(!s.observe(15, -55));
++    assert(s.observe(-80, -55));
++    assert(s.observe(-55, -55));
++    assert(s.observe(-20, -55));
++    assert(s.reports == 3 && s.above == 2 && s.peak == -20 && s.above_percent() == 67);
++    s.reset();
++    assert(s.reports == 0 && s.above == 0 && s.settling == 3);
++    for (unsigned i = 0; i < 3; ++i) assert(!s.observe(5, -55));
++    assert(s.observe(-130, -55) && s.peak == -130 && s.above_percent() == 0);
++    s.reports = s.limit - 1; s.above = s.limit - 1;
++    assert(s.observe(-30, -55) && s.above_percent() == 100);
++    assert(!s.observe(-10, -55) && s.reports == s.limit && s.peak == -30);
++    std::cout << "Mesh survey settle, threshold, peak, reset and count bounds passed.\n";
 +}
