@@ -1,5 +1,5 @@
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..918031d 100644
+index 86e188b..90ed1d3 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
 @@ -8,6 +8,12 @@ namespace ui {
@@ -9,7 +9,7 @@ index 86e188b..918031d 100644
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
-+    "FrankenFox v0.5.1",
++    "FrankenFox v0.5.2",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
@@ -659,8 +659,26 @@ index f8cb23b..cd44cfb 100644
      bool keep_highlight{false};
  
      std::vector<GridItem> menu_items{};
+diff --git a/firmware/application/ui_external_items_menu_loader.cpp b/firmware/application/ui_external_items_menu_loader.cpp
+index cd76ee1..9463d9d 100644
+--- a/firmware/application/ui_external_items_menu_loader.cpp
++++ b/firmware/application/ui_external_items_menu_loader.cpp
+@@ -339,7 +339,12 @@ bool reload_bundled_baseband() {
+     application_information_t application_information = {};
+ 
+     auto readResult = app.read(&application_information, sizeof(application_information_t));
+-    if (!readResult)
++    if (!readResult || readResult.value() != sizeof(application_information_t))
++        return false;
++    // Direct shortcuts and serial launches must obey the same compatibility
++    // checks as the normal app menu, before copying any code into memory.
++    if (application_information.header_version != CURRENT_HEADER_VERSION ||
++        application_information.app_version != VERSION_MD5)
+         return false;
+ 
+     app.seek(0);
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..9907df7 100644
+index 6184e7f..8c180d3 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
 @@ -98,20 +98,100 @@ namespace pmem = portapack::persistent_memory;
@@ -781,7 +799,59 @@ index 6184e7f..9907df7 100644
      {"filemanager", "File Manager", UTILITIES, Color::green(), &bitmap_icon_dir, new ViewFactory<FileManagerView>()},
      {"freqman", "Freq. Manager", UTILITIES, Color::green(), &bitmap_icon_freqman, new ViewFactory<FrequencyManagerView>()},
      {"iqtrim", "IQ Trim", UTILITIES, Color::orange(), &bitmap_icon_trim, new ViewFactory<IQTrimView>()},
-@@ -1045,6 +1126,22 @@ void AppSearchResultsView::on_populate() {
+@@ -440,6 +521,9 @@ void SystemStatusView::on_battery_details() {
+ }
+ 
+ void SystemStatusView::on_battery_data(const BatteryStateMessage* msg) {
++    // The status handler is the sole subscriber to battery messages.
++    // Forward measured data to the persistent home information bar.
++    if (on_battery_update) on_battery_update(*msg);
+     if (!batt_was_inited) {
+         batt_was_inited = true;
+         refresh();
+@@ -697,6 +781,7 @@ InformationView::InformationView(
+     add_children({&backdrop,
+                   &search_icon,
+                   &version,
++                  &battery_meter,
+                   &ltime});
+ 
+ #if GCC_VERSION_MISMATCH
+@@ -710,6 +795,7 @@ InformationView::InformationView(
+         version.set_style(Theme::getInstance()->error_dark);
+     }
+ 
++    battery_meter.set_style(Theme::getInstance()->bg_darker);
+     ltime.set_style(Theme::getInstance()->bg_darker);
+     refresh();
+     set_dirty();
+@@ -718,7 +804,24 @@ InformationView::InformationView(
+ void InformationView::refresh() {
+     ltime.set_hide_clock(pmem::hide_clock());
+     ltime.set_seconds_enabled(true);
+-    ltime.set_date_enabled(pmem::clock_with_date());
++    // The H2 footer keeps the fork version, live battery reading and time.
++    // Full date remains available in the existing clock app.
++    ltime.set_date_enabled(false);
++    if (!battery::BatteryManagement::isDetected()) battery_meter.set("BAT N/A");
++}
++
++void InformationView::update_battery(const BatteryStateMessage& msg) {
++    using BM = battery::BatteryManagement;
++    if (!(msg.valid_mask & BM::BATT_VALID_VOLTAGE) || !msg.voltage || msg.percent > 100) {
++        battery_meter.set("BAT N/A");
++        return;
++    }
++    // '~' distinguishes voltage-derived estimates from gauge measurements.
++    const bool gauge = (msg.valid_mask & BM::BATT_VALID_PERCENT) != 0;
++    std::string label = gauge ? "BAT " : "BAT~";
++    label += to_string_dec_uint(msg.percent) + "%";
++    if (msg.on_charger && msg.percent < 100) label += "+";
++    battery_meter.set(label);
+ }
+ 
+ bool InformationView::firmware_checksum_error() {
+@@ -1045,6 +1148,22 @@ void AppSearchResultsView::on_populate() {
      }
  }
  
@@ -804,12 +874,12 @@ index 6184e7f..9907df7 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1162,24 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1184,35 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
 -    set_btn_height_fixed((screen_height - 16 - 16) / 6);  // this is for main menu height, to fill the screen
-+    set_btn_height_fixed((screen_height - 16 - 16) / 4);  // eight large tiles above the information bar
++    set_btn_height_fixed((screen_height - 16 - 16) / 5);  // ten large tiles above the information bar
      set_max_rows(2);                                      // allow wider buttons
 +    set_tile_inset(2);                                    // separate home tiles with visible gutters
      show_arrows_enabled(false);
@@ -824,14 +894,35 @@ index 6184e7f..9907df7 100644
 +        i2cdev::I2CDevManager::set_autoscan_interval(0);
 +        nav_.push<AustralianRadioMenuView>();
 +    }}, 1, true);
++    insert_item({"Fox Hunt", Color::yellow(), &bitmap_icon_fox, [this]() {
++        i2cdev::I2CDevManager::set_autoscan_interval(0);
++        if (!ExternalItemsMenuLoader::run_external_app(nav_, "foxhunt_rx"))
++            nav_.display_modal("Fox Hunt", "Install the matching\nfoxhunt_rx.ppma SD app.");
++    }}, 2, true);
 +    insert_item({"RF Workbench", Color::cyan(), &bitmap_icon_utilities, [this]() {
 +        i2cdev::I2CDevManager::set_autoscan_interval(0);
 +        nav_.push<RFWorkbenchMenuView>();
-+    }}, 5, true);
++    }}, 6, true);
++    add_item({"Battery", Color::cyan(), &bitmap_icon_batt_icon, [this]() {
++        if (battery::BatteryManagement::isDetected())
++            nav_.push<BattinfoView>();
++        else
++            nav_.display_modal("Battery", "No supported battery\nsensor detected.\nLevel unavailable.");
++    }}, true);
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1255,20 +1362,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1101,6 +1241,9 @@ SystemView::SystemView(
+         {{0, status_view_height},
+          {parent_rect.width(), static_cast<Dim>(parent_rect.height() - status_view_height)}});
+ 
++    status_view.on_battery_update = [this](const BatteryStateMessage& msg) {
++        info_view.update_battery(msg);
++    };
+     add_child(&info_view);
+     info_view.set_parent_rect(
+         {{0, screen_height - 16},
+@@ -1255,20 +1398,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();
@@ -860,19 +951,43 @@ index 6184e7f..9907df7 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..b627f9f 100644
+index 1965a1c..f2027a4 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
-@@ -373,7 +373,7 @@ class InformationView : public View {
+@@ -211,6 +211,7 @@ class StatusTray : public View {
+ class SystemStatusView : public View {
+    public:
+     std::function<void(void)> on_back{};
++    std::function<void(const BatteryStateMessage&)> on_battery_update{};
+ 
+     SystemStatusView(NavigationView& nav);
+ 
+@@ -351,6 +352,7 @@ class InformationView : public View {
+    public:
+     InformationView(NavigationView& nav);
+     void refresh();
++    void update_battery(const BatteryStateMessage& msg);
+     bool firmware_checksum_error();
+ 
+     // Whole info bar is a touch target that opens the app search.
+@@ -373,10 +375,14 @@ class InformationView : public View {
  
      Text version{
          {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
 -        VERSION_STRING};
-+        "FF 0.5.1"};
++        "FF 0.5.2"};
++
++    Text battery_meter{
++        {88, 0, 8 * 8, 16},
++        "BAT N/A"};
  
      LiveDateTime ltime{
-         {screen_width - 19 * 8, 0, 19 * 8, 16}};
-@@ -446,6 +446,16 @@ class GamesMenuView : public BtnGridView {
+-        {screen_width - 19 * 8, 0, 19 * 8, 16}};
++        {screen_width - 10 * 8, 0, 10 * 8, 16}};
+ };
+ 
+ class SplashScreenView : public View {
+@@ -446,6 +452,16 @@ class GamesMenuView : public BtnGridView {
      void on_populate() override;
  };
  
@@ -889,6 +1004,66 @@ index 1965a1c..b627f9f 100644
  class SystemMenuView : public BtnGridView {
     public:
      SystemMenuView(NavigationView& nav);
+diff --git a/firmware/common/battery.cpp b/firmware/common/battery.cpp
+index e74130d..ead2287 100644
+--- a/firmware/common/battery.cpp
++++ b/firmware/common/battery.cpp
+@@ -22,11 +22,13 @@ bool BatteryManagement::isDetected() {
+ }
+ 
+ uint8_t BatteryManagement::calc_percent_voltage(uint16_t voltage) {
+-    // Calculate the remaining battery percentage
+-    uint8_t batteryPercentage = (float)(voltage - BATTERY_MIN_VOLTAGE) / (float)(BATTERY_MAX_VOLTAGE - BATTERY_MIN_VOLTAGE) * 100.0;
+-    // Limit the values to the valid range
+-    batteryPercentage = (batteryPercentage > 100) ? 100 : batteryPercentage;
+-    return batteryPercentage;
++    // Clamp before converting to an unsigned percentage. A low voltage
++    // must never wrap around and appear as a full battery.
++    constexpr uint16_t lo = BATTERY_MIN_VOLTAGE;
++    constexpr uint16_t hi = BATTERY_MAX_VOLTAGE;
++    if (voltage <= lo) return 0;
++    if (voltage >= hi) return 100;
++    return static_cast<uint8_t>((100u * (voltage - lo)) / (hi - lo));
+ }
+ 
+ // helper function to get data from ANY batt management ic
+@@ -41,7 +43,7 @@ void BatteryManagement::getBatteryInfo(uint8_t& valid_mask, uint8_t& percent, ui
+     if (dev) {
+         voltage = ((i2cdev::I2cDev_ADS1110*)dev)->readVoltage();
+         percent = calc_percent_voltage(voltage);
+-        valid_mask = BATT_VALID_VOLTAGE | BATT_VALID_PERCENT;
++        valid_mask = voltage ? BATT_VALID_VOLTAGE : BATT_VALID_NONE;
+         return;
+     }
+ 
+diff --git a/firmware/common/i2cdev_ads1110.cpp b/firmware/common/i2cdev_ads1110.cpp
+index 8583e3b..86bb5ab 100644
+--- a/firmware/common/i2cdev_ads1110.cpp
++++ b/firmware/common/i2cdev_ads1110.cpp
+@@ -57,7 +57,7 @@ void I2cDev_ADS1110::update() {
+     uint16_t voltage = readVoltage();
+     uint8_t batteryPercentage = battery::BatteryManagement::calc_percent_voltage(voltage);
+     // send local message
+-    BatteryStateMessage msg{1, batteryPercentage, false, voltage, false};
++    BatteryStateMessage msg{static_cast<uint8_t>(voltage ? battery::BatteryManagement::BATT_VALID_VOLTAGE : battery::BatteryManagement::BATT_VALID_NONE), batteryPercentage, false, voltage, false};
+     EventDispatcher::send_message(msg);
+ }
+ 
+diff --git a/firmware/common/ui_widget.cpp b/firmware/common/ui_widget.cpp
+index 91fd566..7f25337 100644
+--- a/firmware/common/ui_widget.cpp
++++ b/firmware/common/ui_widget.cpp
+@@ -511,7 +511,9 @@ void LiveDateTime::on_tick_second() {
+             text = to_string_dec_uint(datetime.year(), 4, '0') + "-" +
+                    to_string_dec_uint(datetime.month(), 2, '0') + "-" +
+                    to_string_dec_uint(datetime.day(), 2, '0') + " ";
+-        } else {
++        } else if (parent_rect().width() >= 19 * 8) {
++            // Preserve alignment for full-width clocks. Compact clocks do
++            // not reserve the space for the deliberately hidden date.
+             text = "           ";
+         }
+ 
 diff --git a/firmware/graphics/titlebar_image.png b/firmware/graphics/titlebar_image.png
 index 2c65c09428ee08bdc86ff495449f1f3c6305c7f2..25dc101eab06662da7b1cea08079f7aca0e4af34 100644
 GIT binary patch

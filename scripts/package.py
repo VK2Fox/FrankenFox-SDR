@@ -1,5 +1,6 @@
 """Package actual 1 MiB firmware, matching SD files, tools and checksums."""
 import hashlib
+import struct
 import pathlib
 import shutil
 import sys
@@ -7,9 +8,9 @@ import tarfile
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-release = "v0.5.1-alpha.1"
-embedded = "v3.0.0-ff.0.5.1"
-display = "FF 0.5.1"
+release = "v0.5.2-alpha.1"
+embedded = "v3.0.0-ff.0.5.2"
+display = "FF 0.5.2"
 prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
 dist.mkdir(parents=True, exist_ok=True)
@@ -36,14 +37,30 @@ shutil.copy2(ROOT / "LICENSE", stage)
 release_info = f"Release={release}\nEmbeddedVersion={embedded}\nDisplayVersion={display}\n"
 (stage / "RELEASE.txt").write_text(release_info, encoding="ascii")
 sd = dist / "sdcard"
-shutil.copytree(src / "sdcard", sd, dirs_exist_ok=True)
+# Do not copy the bundled Mayhem startup graphics over users' artwork.
+shutil.copytree(src / "sdcard", sd, dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns("mayhem-default.bmp", "mayhem-mt.bmp"))
+for stock in ("mayhem-default.bmp", "mayhem-mt.bmp"):
+    (sd / "SPLASH" / stock).unlink(missing_ok=True)
 (sd / "FF_RELEASE.txt").write_text(release_info, encoding="ascii")
 apps = sd / "APPS"
 apps.mkdir(exist_ok=True)
 for p in list((build / "firmware/application").glob("*.ppma")) + list((build / "firmware/standalone").glob("*/*.ppmp")):
     shutil.copy2(p, apps)
-if not list(apps.glob("*.ppma")):
+ppma = list(apps.glob("*.ppma"))
+if not ppma:
     raise SystemExit("Missing external application build output")
+# The upstream CMake expression hashes the version plus echo's newline.
+# Cortex-M external app headers begin with two 32-bit pointers, then
+# uint32 header_version and app_version. Fail before packaging mixed apps.
+expected_version = int(hashlib.md5((embedded + "\n").encode()).hexdigest()[:8], 16)
+for app in ppma:
+    with app.open("rb") as f:
+        header = f.read(16)
+    if len(header) != 16 or struct.unpack_from("<II", header, 8) != (3, expected_version):
+        raise SystemExit(f"Outdated or malformed external app: {app.name}")
+if not (apps / "foxhunt_rx.ppma").is_file():
+    raise SystemExit("Fox Hunt SD application missing")
 updates = sd / "FIRMWARE"
 updates.mkdir(exist_ok=True)
 shutil.copy2(binary, updates / "frankenfox_hackrf.bin")

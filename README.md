@@ -1,9 +1,23 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.5.1 identity and navigation fix — experimental.** Uses Mayhem v3.0.0
+**v0.5.2 Fox Hunt and battery preview — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
-The H2 home menu presents eight spaced tiles: Receive, AU Radio, Scanner, Spectrum, Capture, RF Workbench, More Apps, and HackRF. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.5.1 and the About screen identifies FrankenFox v0.5.1. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.5.1 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
+The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.5.2 and the About screen identifies FrankenFox v0.5.2. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.5.2 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
+
+## Fox Hunt and battery
+Home > Fox Hunt launches the existing receive-only foxhunt_rx.ppma app from
+the matching SD package. Home > Battery opens voltage/current/charge details
+if a supported sensor is detected. The footer shows BAT N/A until valid data
+arrives, BAT~ for a voltage-derived approximate percentage, and + when charging
+is reported. MAX17055 and ADS1110 are the existing supported battery sensors;
+H2 hardware varies and firmware alone cannot measure an unconnected battery.
+The home footer keeps time but omits the date to make room for the meter.
+No original apps are removed. The SD package excludes Mayhem's two original
+splash BMPs; rename existing SPLASH or root splash.bmp to preserve a backup.
+All .ppma files in the release are checked for the exact embedded version.
+Replace the entire APPS folder with the matching release after backing it up;
+direct shortcuts reject incompatible applications instead of running them.
 
 ## Australian radio quick access
 Open AU Radio from Home for quick NFM receive tuning on 52.525, 146.500 and
@@ -68,7 +82,7 @@ experimental prerelease, not a stable release. Do not flash unless the build suc
 ## Windows 7 / H2
 Extract the versioned manager ZIP into a new folder, not over an older
 installation. Run FrankenFox-Manager.bat from that folder. The title shows
-v0.5.1-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
+v0.5.2-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
 version without connecting to the H2. Option 5 repeats those checks before
 the existing backup and flash process. After restart, normal-mode option 1
 compares serial info with the expected version. Copy the matching versioned
