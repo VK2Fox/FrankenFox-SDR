@@ -14,8 +14,269 @@ index 86e188b..f5859b1 100644
      "#****** Mayhem Community ******",
      " ",
      "  https://discord.hackrf.app",
+diff --git a/firmware/application/bitmap.hpp b/firmware/application/bitmap.hpp
+index f58938d..e3b352d 100644
+--- a/firmware/application/bitmap.hpp
++++ b/firmware/application/bitmap.hpp
+@@ -6348,115 +6348,88 @@ inline constexpr uint8_t bitmap_titlebar_image_data[] = {
+     0x00,
+     0x00,
+     0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
++    0x06,
++    0x60,
++    0xF8,
++    0x1E,
++    0x27,
++    0x8A,
++    0xBE,
++    0xE8,
++    0x73,
+     0x22,
+-    0xC7,
+-    0x8B,
+-    0x9E,
+-    0x0F,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
+-    0x00,
++    0x0E,
++    0x70,
++    0x08,
+     0xA2,
++    0x68,
++    0x4A,
++    0x82,
++    0x29,
++    0x88,
++    0x22,
++    0x1E,
++    0x78,
++    0x08,
++    0xA2,
++    0x68,
++    0x2A,
++    0x82,
++    0x29,
++    0x88,
++    0x14,
++    0x3E,
++    0x7C,
++    0x78,
++    0x9E,
++    0xAF,
++    0x1A,
++    0x9E,
++    0xEA,
++    0x89,
++    0x08,
++    0xF6,
++    0x6F,
++    0x08,
++    0x8A,
+     0x28,
+-    0x48,
+-    0xA6,
+-    0x81,
++    0x2B,
++    0x82,
++    0x2C,
++    0x88,
++    0x14,
++    0x06,
++    0x60,
++    0x08,
++    0x92,
++    0x28,
++    0x4B,
++    0x82,
++    0x2C,
++    0x88,
++    0x22,
++    0x8C,
+     0x31,
+-    0x67,
+-    0x36,
+-    0x73,
+-    0x63,
+-    0xBE,
+-    0x2F,
+-    0x38,
+-    0x9E,
+-    0x87,
+-    0xBB,
+-    0x6D,
+-    0x36,
+-    0x1B,
+-    0x77,
++    0x08,
+     0xA2,
+     0x28,
+-    0x48,
+-    0xA6,
+-    0x81,
+-    0xBF,
+-    0x6D,
+-    0x36,
+-    0x1B,
+-    0x7F,
+-    0xA2,
+-    0xC8,
+-    0x8B,
+-    0xA6,
+-    0x81,
+-    0xB5,
+-    0xCF,
+-    0xF3,
+-    0x7B,
+-    0x6B,
++    0x8A,
++    0xBE,
++    0x28,
++    0x70,
++    0x22,
++    0x9C,
++    0x38,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
+-    0x80,
+-    0xB1,
+-    0x8D,
+-    0x31,
+-    0x1B,
+-    0x63,
+-    0xEE,
+-    0xEE,
+-    0xEE,
+-    0xEE,
+-    0x8A,
+-    0xB1,
+-    0x8D,
+-    0x31,
+-    0x1B,
+-    0x63,
+-    0xAE,
+-    0x46,
+-    0xEE,
+-    0x2E,
+-    0x86,
+-    0xB1,
+-    0x8D,
+-    0x31,
+-    0x73,
+-    0x63,
+-    0xE2,
+-    0x4A,
+-    0x2A,
+-    0xEA,
+-    0x0A,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
++    0xA8,
++    0x0A,
+     0x00,
+     0x00,
+     0x00,
+@@ -6465,23 +6438,50 @@ inline constexpr uint8_t bitmap_titlebar_image_data[] = {
+     0x00,
+     0x00,
+     0x00,
++    0xF8,
++    0x1F,
++    0xB8,
++    0x19,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
++    0x30,
++    0x0C,
++    0x88,
++    0x2A,
++    0x00,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
++    0x60,
++    0x06,
++    0xB8,
++    0x1A,
++    0xFE,
++    0xFF,
++    0xFF,
++    0xFF,
++    0xFF,
++    0x3F,
++    0xC0,
++    0x03,
++    0xA0,
++    0x2A,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
+     0x00,
++    0x80,
++    0x01,
++    0xB8,
++    0x29,
+     0x00,
+     0x00,
+     0x00,
+diff --git a/firmware/application/portapack.cpp b/firmware/application/portapack.cpp
+index 61120b5..328e999 100644
+--- a/firmware/application/portapack.cpp
++++ b/firmware/application/portapack.cpp
+@@ -506,11 +506,12 @@ static void initialize_boot_splash_screen() {
+     chThdSleepMilliseconds(17);
+     portapack::backlight()->on();
+ 
+-    painter.draw_bitmap(
+-        {portapack::display.width() / 2 - 40, portapack::display.height() / 2 - 8},
+-        ui::bitmap_titlebar_image,
+-        Theme::getInstance()->bg_darkest->foreground,
+-        Theme::getInstance()->bg_darkest->background);
++    portapack::display.draw_bitmap(
++        {portapack::display.width() / 2 - 80, portapack::display.height() / 2 - 16},
++        ui::bitmap_titlebar_image.size,
++        ui::bitmap_titlebar_image.data,
++        ui::Color::cyan(),
++        Theme::getInstance()->bg_darkest->background, 2);
+ }
+ 
+ /* Clock scheme after exiting bootloader in SPIFI mode:
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..35ff261 100644
+index 6184e7f..400727b 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
 @@ -101,16 +101,16 @@ namespace ui {
@@ -42,3 +303,153 @@ index 6184e7f..35ff261 100644
      /* RX ********************************************************************/
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
+@@ -1255,20 +1255,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+ 
+ void SplashScreenView::paint(Painter&) {
+     set_clean();
+-    // if (!bmp_view.load_bmp(splash_dot_bmp)) { //--too slow drawing, bc of the more bmp format support, and up-> down drawing
+-    if (portapack::display.draw_bmp_from_sdcard_file({0, 0}, splash_dot_bmp)) return;
+-    // ^ try draw bmp file from sdcard at (0,0), and the (0,0) already bypassed the status bar, so actual pos is (0, STATUS_BAR_HEIGHT)
+-
+-    std::filesystem::path path{};
+-    get_random_splash_file(path);
+-    if (portapack::display.draw_bmp_from_sdcard_file({0, 0}, path)) return;
++    // Preserve any SD splash as a background, but always display the firmware brand.
++    if (!portapack::display.draw_bmp_from_sdcard_file({0, 0}, splash_dot_bmp)) {
++        std::filesystem::path path{};
++        get_random_splash_file(path);
++        portapack::display.draw_bmp_from_sdcard_file({0, 0}, path);
++    }
+     portapack::display.draw_bitmap({screen_width / 2 - ((bitmap_titlebar_image.size.width() * 3) / 2),
+                                     screen_height / 2},
+                                    bitmap_titlebar_image.size,
+                                    bitmap_titlebar_image.data,
+-                                   Theme::getInstance()->bg_darkest->foreground,
++                                   Color::cyan(),
+                                    Theme::getInstance()->bg_darkest->background, 3);
+-    // ^ draw BMP HEX arr in firmware, note that the BMP HEX arr only cover the image part (instead of fill the screen with background, this position is located it in the center)
+ }
+ 
+ bool SplashScreenView::on_touch(const TouchEvent event) {
+diff --git a/firmware/graphics/titlebar_image.png b/firmware/graphics/titlebar_image.png
+index 2c65c09428ee08bdc86ff495449f1f3c6305c7f2..25dc101eab06662da7b1cea08079f7aca0e4af34 100644
+GIT binary patch
+delta 334
+zcmV-U0kQtXE9e4{BYy!eNkl<Zc%1E5(Gr6&2&10=|I6LO#34;6)$OL6x$}jlkaDzO
+z5s@l4c4HP1sr8w|Qc7wQ<E!1Gl+xJkKD(y&T5H2mKg`bJj_^nIh%5<23k)bY5)#>a
+z3CU>j>x|3%AX}t|VM0zK(Pu#BVDE&jS|58x8<4<k^3WB?+JBK~q=Qut@*nv@d<N!c
+zMkF7AaoGBZfGC;l{p|V4XdbO#_Utqj_{pom4*xAbS=d-U_M}E7`i;nD_l%-f!HA#n
+zqgs*X$Pe<VUuusmb6~c8j|ln)tX<fbsD)45oxB&;3KYqA+Gyso9Dm)9UjH*<GY9(i
+zZ$HFAKzx?iUq=A!!u}B*shl47$c%X=z+XAL=(}0Ai;2VuK_keOuXOV(r`U5qHuhXO
+gK|O4m$c=G40CgrCX$#cZk^lez07*qoM6N<$f{1LWl>h($
+
+literal 5572
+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
+S`7G)H0000<MNUMnLSTXxw3TT9
+
