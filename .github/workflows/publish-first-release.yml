@@ -1,0 +1,110 @@
+name: Publish v0.1.0-alpha.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-first-release.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: frankenfox-v0.1.0-alpha.1
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '51895780337'
+      BUILD_SHA: '73c7884ac4b5896733e0c5e5d66dedce32d192a7'
+      TAG: v0.1.0-alpha.1
+    steps:
+      - name: Wait for trusted first build
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 120); do
+            run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+            test "$(jq -r .head_sha <<< "$run")" = "$BUILD_SHA"
+            test "$(jq -r .head_branch <<< "$run")" = main
+            test "$(jq -r .head_repository.full_name <<< "$run")" = "$GH_REPO"
+            test "$(jq -r .name <<< "$run")" = "H2 experimental build"
+            status=$(jq -r .status <<< "$run")
+            if [ "$status" = completed ]; then
+              test "$(jq -r .conclusion <<< "$run")" = success
+              exit 0
+            fi
+            sleep 30
+          done
+          echo 'Timed out waiting for the engineering build.' >&2
+          exit 1
+      - name: Download firmware and SD files
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51895780337
+          name: FrankenFox-SDR-H2-experimental
+          path: assets
+      - name: Download corresponding source
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51895780337
+          name: FrankenFox-SDR-corresponding-source
+          path: assets
+      - name: Verify package files before publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd assets
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile, tarfile
+          manager = 'FrankenFox-SDR-H2-manager.zip'
+          sd = 'FrankenFox-SDR-H2-SD-no-map.zip'
+          source = 'FrankenFox-SDR-corresponding-source.tar.gz'
+          expected = {manager, sd, source}
+          assert {p.name for p in pathlib.Path('.').iterdir()} == expected
+          with zipfile.ZipFile(manager) as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              assert {'FrankenFox-Manager.bat','FrankenFox-Manager.ps1','utils/hackrf_info.exe','utils/hackrf_spiflash.exe','utils/dfu-util-static.exe','firmware/frankenfox_hackrf.bin','firmware/hackrf_usb.dfu','firmware/SHA256SUMS.txt'} <= names
+              image = z.read('firmware/frankenfox_hackrf.bin')
+              assert len(image) == 1048576
+              manifest = {}
+              for line in z.read('firmware/SHA256SUMS.txt').decode('ascii').splitlines():
+                  digest, filename = line.split()
+                  manifest[filename] = digest
+                  assert hashlib.sha256(z.read('firmware/'+filename)).hexdigest() == digest
+              assert {'frankenfox_hackrf.bin','hackrf_usb.dfu'} <= manifest.keys()
+          with zipfile.ZipFile(sd) as z:
+              assert z.testzip() is None
+              assert z.read('FIRMWARE/frankenfox_hackrf.bin') == image
+              assert any(n.startswith('APPS/') and n.endswith('.ppma') for n in z.namelist())
+          with tarfile.open(source, 'r:gz') as t:
+              assert 'upstream/CMakeLists.txt' in t.getnames()
+              assert 'frankenfox/patches/0001-h2-home-and-about.patch' in t.getnames()
+          PY
+          sha256sum FrankenFox-SDR-H2-manager.zip FrankenFox-SDR-H2-SD-no-map.zip FrankenFox-SDR-corresponding-source.tar.gz > SHA256SUMS.txt
+      - name: Publish experimental GitHub prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite published assets."
+            exit 1
+          fi
+          cat > release-notes.md <<'EOF'
+          First experimental FrankenFox SDR engineering build for HackRF One / PortaPack H2, pinned to Mayhem v3.0.0.
+
+          **Not physically tested.** This release is not a stable release. Only use on the stated target, keep the original Mayhem distribution and SD backup, and confirm DFU recovery before flashing. Windows 7 compatibility is a design target, not verified. No CPLD rewriting is required.
+
+          - Manager ZIP: extract and run FrankenFox-Manager.bat. Use diagnostics before flashing. All firmware writes require an explicit confirmation and 1 MiB backup.
+          - SD ZIP: matching external apps and firmware; optional full world map omitted. Back up your existing card first.
+          - Corresponding source: pinned upstream, patches and build scripts.
+          - SHA256SUMS.txt: verify downloaded release assets.
+
+          First changes: receiver-focused home menu order and labels, About attribution, and native USB/serial diagnostic and recovery tools. No new demodulators or RF driver changes at this stage.
+          EOF
+          gh release create "$TAG" assets/* --target "$BUILD_SHA" --title 'FrankenFox SDR v0.1.0-alpha.1 – H2 engineering preview' --notes-file release-notes.md --prerelease
