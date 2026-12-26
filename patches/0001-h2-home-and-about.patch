@@ -94,6 +94,33 @@ index 6f301cb..ccc8a88 100644
      std::string title() const override { return "Freqman"; }
  
     private:
+diff --git a/firmware/application/apps/ui_recon.cpp b/firmware/application/apps/ui_recon.cpp
+index 25b0e6b..d2808fe 100644
+--- a/firmware/application/apps/ui_recon.cpp
++++ b/firmware/application/apps/ui_recon.cpp
+@@ -39,6 +39,8 @@
+ #include "portapack_persistent_memory.hpp"
+ #include "utility.hpp"
+ #include "replay_thread.hpp"
++#include "log_file.hpp"
++#include "file_path.hpp"
+ 
+ using namespace portapack;
+ using namespace tonekey;
+@@ -877,6 +879,13 @@ void ReconView::on_statistics_update(const ChannelStatistics& statistics) {
+                 // FREQ IS STRONG: GREEN and recon will pause when on_statistics_update()
+                 if ((!scanner_mode) && autosave && frequency_list.size() > 0) {
+                     recon_save_freq(freq_file_path, current_index, false);
++                    // One metadata record per lock; no received audio or payload.
++                    // Log only when existing Recon autosave is enabled.
++                    LogFile activity;
++                    if (!activity.append(logs_dir / u"FF_RF_ACTIVITY.CSV")) {
++                        activity.write_raw(to_string_timestamp(rtc_time::now()) + "," +
++                                           to_string_dec_int(freq) + "," + to_string_dec_int(db));
++                    }
+                 }
+                 if (wait != 0) {
+                     if (field_mode.selected_index_value() != SPEC_MODULATION)
 diff --git a/firmware/application/apps/ui_settings.hpp b/firmware/application/apps/ui_settings.hpp
 index cc2e7fe..e39a1b9 100644
 --- a/firmware/application/apps/ui_settings.hpp
@@ -346,6 +373,52 @@ index f58938d..e3b352d 100644
      0x00,
      0x00,
      0x00,
+diff --git a/firmware/application/external/aprs_rx/ui_aprs_rx.cpp b/firmware/application/external/aprs_rx/ui_aprs_rx.cpp
+index 0200323..4bdc783 100644
+--- a/firmware/application/external/aprs_rx/ui_aprs_rx.cpp
++++ b/firmware/application/external/aprs_rx/ui_aprs_rx.cpp
+@@ -126,6 +126,10 @@ APRSRxView::APRSRxView(NavigationView& nav, Rect parent_rect)
+             field_frequency.set_value(145570000);
+         } else if (i == 9) {  // ISS
+             field_frequency.set_value(145825000);
++        } else if (i == 10) {  // AU6 - Australian 6m APRS
++            field_frequency.set_value(52050000);
++        } else if (i == 11) {  // AU7 - Australian 70cm APRS
++            field_frequency.set_value(439100000);
+         }
+         options_region_id = i;
+         receiver_model.set_target_frequency(field_frequency.value());  // Retune
+diff --git a/firmware/application/external/aprs_rx/ui_aprs_rx.hpp b/firmware/application/external/aprs_rx/ui_aprs_rx.hpp
+index 0868561..1ebfc92 100644
+--- a/firmware/application/external/aprs_rx/ui_aprs_rx.hpp
++++ b/firmware/application/external/aprs_rx/ui_aprs_rx.hpp
+@@ -190,12 +190,12 @@ class APRSRxView : public View {
+    private:
+     void on_data(uint32_t value, bool is_data);
+     bool reset_console = false;
+-    uint8_t options_region_id = 1;          // default to North America
+-    rf::Frequency aprs_rx_freq{144390000};  // default to North America frequency
++    uint8_t options_region_id = 7;          // default to Australia
++    rf::Frequency aprs_rx_freq{145175000};  // Australian 2m APRS
+ 
+     NavigationView& nav_;
+     RxRadioState radio_state_{
+-        144390000 /* frequency */,
++        145175000 /* frequency */,
+         1750000 /* bandwidth */,
+         3072000 /* sampling rate */
+     };
+@@ -234,7 +234,9 @@ class APRSRxView : public View {
+          {"THA", 6},
+          {"AUS", 7},
+          {"BR ", 8},
+-         {"ISS", 9}}};
++         {"ISS", 9},
++         {"AU6", 10},
++         {"AU7", 11}}};
+ 
+     FrequencyField field_frequency{
+         {UI_POS_X(3), UI_POS_Y(0)}};
 diff --git a/firmware/application/portapack.cpp b/firmware/application/portapack.cpp
 index 61120b5..328e999 100644
 --- a/firmware/application/portapack.cpp
@@ -552,10 +625,10 @@ index 97bcaa7..b4ae3f6 100644
      for (auto& item : menu_item_views) {
          if ((i + offset) >= menu_items.size()) {
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..4019f0a 100644
+index 6184e7f..47ddc71 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
-@@ -98,20 +98,59 @@ namespace pmem = portapack::persistent_memory;
+@@ -98,20 +98,100 @@ namespace pmem = portapack::persistent_memory;
  
  namespace ui {
  
@@ -582,6 +655,15 @@ index 6184e7f..4019f0a 100644
 +        nav_.push<AnalogAudioView>(settings);
 +    }
 +
++    void launch_aprs() {
++#if FLASH_TIER >= 1
++        nav_.push<ui::external_app::aprs_rx::APRSRXView>();
++#else
++        if (!ExternalItemsMenuLoader::run_external_app(nav_, "aprs_rx"))
++            nav_.display_modal("APRS", "Install matching SD apps.");
++#endif
++    }
++
 +    void on_populate() override {
 +        if (pmem::show_gui_return_icon()) {
 +            add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
@@ -592,6 +674,38 @@ index 6184e7f..4019f0a 100644
 +        add_item({"AU Channels", Color::cyan(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_AU_CALLS"); }}, true);
 +        add_item({"Favourites", Color::yellow(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_FAVOURITES", true); }}, true);
 +        add_item({"Band Ranges", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
++        add_item({"Repeaters", Color::cyan(), &bitmap_icon_freqman, [this]() {
++            if (std::filesystem::file_exists(get_freqman_path("FF_AU_REPEATS")))
++                nav_.push<FrequencyManagerView>("FF_AU_REPEATS");
++            else
++                nav_.display_modal("Repeaters", "Use Workbench to export\nFF_AU_REPEATS.TXT\ninto /FREQMAN on SD.");
++        }}, true);
++        add_item({"APRS Monitor", Color::green(), &bitmap_icon_aprs, [this]() { launch_aprs(); }}, true);
++    }
++};
++
++class RFWorkbenchMenuView : public BtnGridView {
++   public:
++    explicit RFWorkbenchMenuView(NavigationView& nav) : nav_(nav) {
++        set_max_rows(2);
++    }
++    std::string title() const override { return "RF Workbench"; }
++
++   private:
++    NavigationView& nav_;
++    void launch(const char* name) {
++        if (!ExternalItemsMenuLoader::run_external_app(nav_, name))
++            nav_.display_modal("SD app", "Install matching SD apps.");
++    }
++    void on_populate() override {
++        if (pmem::show_gui_return_icon()) {
++            add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
++        }
++        add_item({"Antenna", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("antenna_length"); }}, true);
++        add_item({"Calculator", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("calculator"); }}, true);
++        add_item({"Survey", Color::cyan(), &bitmap_icon_scanner, [this]() { nav_.push<ReconView>(); }}, true);
++        add_item({"Spectrum", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
++        add_item({"Activity Files", Color::cyan(), &bitmap_icon_dir, [this]() { nav_.push<FileManagerView>(); }}, true);
 +    }
 +};
 +
@@ -623,7 +737,15 @@ index 6184e7f..4019f0a 100644
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
      {"adsbrx", "ADS-B", RX, Color::green(), &bitmap_icon_adsb, new ViewFactory<ui::external_app::adsbrx::ADSBRxView>()},
-@@ -1045,6 +1084,22 @@ void AppSearchResultsView::on_populate() {
+@@ -143,6 +223,7 @@ const NavigationView::AppList NavigationView::appList = {
+     /* TRX ********************************************************************/
+     {"microphone", "Mic", TRX, Color::green(), &bitmap_icon_microphone, new ViewFactory<MicTXView>()},
+     /* UTILITIES *************************************************************/
++    {"rfworkbench", "RF Workbench", UTILITIES, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<RFWorkbenchMenuView>()},
+     {"filemanager", "File Manager", UTILITIES, Color::green(), &bitmap_icon_dir, new ViewFactory<FileManagerView>()},
+     {"freqman", "Freq. Manager", UTILITIES, Color::green(), &bitmap_icon_freqman, new ViewFactory<FrequencyManagerView>()},
+     {"iqtrim", "IQ Trim", UTILITIES, Color::orange(), &bitmap_icon_trim, new ViewFactory<IQTrimView>()},
+@@ -1045,6 +1126,22 @@ void AppSearchResultsView::on_populate() {
      }
  }
  
@@ -646,7 +768,7 @@ index 6184e7f..4019f0a 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1120,13 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1162,13 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
@@ -662,7 +784,7 @@ index 6184e7f..4019f0a 100644
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1255,20 +1309,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1351,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();

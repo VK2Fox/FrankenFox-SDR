@@ -1,7 +1,7 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.4.0 AU radio preview — experimental.** Uses Mayhem v3.0.0
+**v0.5.0 RF workbench preview — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
 The H2 home menu presents eight larger tiles: Receive, Scanner, Spectrum, Capture, RF Tools, Settings, More Apps, and HackRF. More Apps groups Transceiver, Transmit, Replay, Games, and external apps previously on Home. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Original application command names, USB protocol, hardware drivers and CPLD code are retained. This is not a new DSP engine or a verified TX lockout.
 
@@ -21,6 +21,41 @@ preset files, from the release.
 
 Reference: [WIA Australian Amateur Radio Band Plan, February 2026](https://www.wia.org.au/members/bandplans/data/).
 These are reception conveniences, not permission to transmit.
+
+## RF Workbench
+Open FrankenFox-Workbench.html (included in the manager ZIP) in a browser.
+It works locally without a server or Web Serial. Download the official WIA
+repeater CSV from https://www.wia.org.au/members/repeaters/data/ and select the
+correct repeater OUTPUT frequency, mode and callsign/location columns. Filter
+and export up to 150 unique explicitly analog output frequencies per list as
+FF_AU_REPEATS.TXT into /FREQMAN on the SD card. The on-device AU Radio > Repeaters
+shortcut opens that imported category. The full live WIA file is not bundled;
+digital directory entries can be searched but are not decoded. Real WIA CSV
+headers were not retrievable during implementation; manual column mapping is
+provided and tested with synthetic CSV, not the live directory.
+
+The offline workbench includes three VHF/UHF band shortcuts, wavelength and
+antenna length estimation, dBm-to-watts, and activity-log summaries. RF Tools >
+RF Workbench opens existing antenna length, calculator, Recon, Looking Glass
+and file manager apps. Existing APRS decoding is retained; fresh defaults use
+Australia and AU6/AU7 select 52.050/439.100 MHz respectively. Back up and use
+matching SD apps. With Recon autosave enabled (not Scanner mode), each new
+lock also attempts to append RTC timestamp, frequency Hz and relative dB
+to /LOGS/FF_RF_ACTIVITY.CSV. No audio or message payload is included. Load the
+log in the workbench to group activity by frequency and filter/export.
+The log uses device RTC and uncalibrated receiver readings. USB control stays
+in the existing native manager; the browser page is file-only.
+
+## Selected app development backlog
+- **v0.5 preview:** repeater CSV import, basic band explorer, antenna/RF
+  calculations, frequency activity logging/survey, Australian APRS preset
+  enhancements, local device-file workspace. No new protocol decoders.
+- **Next:** satellite pass predictions and Doppler tools, POCSAG user interface
+  and authorized test logging, band detail, repeater location and distance
+  search, live opt-in HamHub integration.
+- **Research:** digital modulation identification, DMR and P25 receive
+  signalling, benchmark baseband CPU/RAM on H2 with known test signals.
+  Real-time voice decode is not promised. No encrypted traffic decoding.
 
 ## Build
 GitHub Actions runs the pinned upstream Docker toolchain with a 1 MiB firmware
@@ -43,7 +78,7 @@ Close PuTTY and browser serial tabs. Normal mode (1D50:6018) uses USB Serial CDC
 HackRF mode (1D50:6089) and LPC DFU (1FC9:000C) use WinUSB.
 The manager uses PowerShell 2.0-compatible syntax, not browser Web Serial.
 It offers read-only serial diagnostics, USB identification, full tool-addressable SPI flash
-backup (2 MiB for board ID 2, 1 MiB for board ID 4), temporary RAM recovery and explicitly confirmed flashing. One H2 owner confirmed backup, flash and normal reboot with v0.1 and the updated manager on Windows 7, and confirmed v0.2 branding. The v0.3 interface received positive owner feedback. The v0.4 AU Radio menu and favourites have not yet been physically tested. If needed, use the proven official Mayhem batch file
+backup (2 MiB for board ID 2, 1 MiB for board ID 4), temporary RAM recovery and explicitly confirmed flashing. One H2 owner confirmed backup, flash and normal reboot with v0.1 and the updated manager on Windows 7, and confirmed v0.2 branding. The v0.3 interface received positive owner feedback. The v0.5 additions have not yet been physically tested. If needed, use the proven official Mayhem batch file
 and original release to recover. Verify the COM port belongs to the H2.
 
 Backup the SD card separately. To restore the original firmware use the

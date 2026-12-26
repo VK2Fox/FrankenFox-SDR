@@ -25,7 +25,7 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  publish-au-radio:
+  publish-workbench:
     if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
@@ -33,12 +33,12 @@ jobs:
       contents: write
       actions: read
     concurrency:
-      group: frankenfox-v0.4.0-alpha.1
+      group: frankenfox-v0.5.0-alpha.1
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: v0.4.0-alpha.1
+      TAG: v0.5.0-alpha.1
     steps:
       - name: Download firmware and SD files from this build
         uses: actions/download-artifact@v4
@@ -65,7 +65,7 @@ jobs:
           with zipfile.ZipFile(manager) as z:
               assert z.testzip() is None
               names = set(z.namelist())
-              assert {'FrankenFox-Manager.bat','FrankenFox-Manager.ps1','utils/hackrf_info.exe','utils/hackrf_spiflash.exe','utils/dfu-util-static.exe','firmware/frankenfox_hackrf.bin','firmware/hackrf_usb.dfu','firmware/SHA256SUMS.txt'} <= names
+              assert {'FrankenFox-Manager.bat','FrankenFox-Manager.ps1','FrankenFox-Workbench.html','utils/hackrf_info.exe','utils/hackrf_spiflash.exe','utils/dfu-util-static.exe','firmware/frankenfox_hackrf.bin','firmware/hackrf_usb.dfu','firmware/SHA256SUMS.txt'} <= names
               image = z.read('firmware/frankenfox_hackrf.bin')
               assert len(image) == 1048576
               manifest = {}
@@ -82,6 +82,7 @@ jobs:
               assert all(f'f={f},' in calls for f in (52525000, 146500000, 439000000, 145175000, 52050000))
               assert z.read('LOOKINGGLASS/FF_AU_AMATEUR.TXT').decode().splitlines() == ['50,54,AU 6m', '144,148,AU 2m', '430,450,AU 70cm']
               assert 'FREQMAN/FF_FAVOURITES.TXT' not in z.namelist(), 'Do not overwrite user favourites'
+              assert 'FREQMAN/FF_AU_REPEATS.TXT' not in z.namelist(), 'Do not overwrite imported repeaters'
           with tarfile.open(source, 'r:gz') as t:
               assert 'upstream/CMakeLists.txt' in t.getnames()
               assert 'frankenfox/patches/0001-h2-home-and-about.patch' in t.getnames()
@@ -89,13 +90,15 @@ jobs:
               logo = re.search(r'bitmap_titlebar_image_data\[\] = \{(.*?)\};', bitmap, re.S).group(1)
               pixels = bytes(int(v, 16) for v in re.findall(r'0x([0-9A-Fa-f]{2})', logo))
               assert len(pixels) == 160 and pixels in image, 'FrankenFox logo missing from firmware'
-              assert b'v3.0.0-ff.0.4.0' in image, 'Unexpected firmware version'
+              assert b'v3.0.0-ff.0.5.0' in image, 'Unexpected firmware version'
               assert b'More Apps' in image, 'New menu missing from firmware'
               assert b'FrankenFox Blue' in image, 'New theme missing from firmware'
-              assert b'AU Radio' in image and b'FF_FAVOURITES' in image, 'New AU menu missing from firmware'
+              assert b'AU Radio' in image and b'FF_FAVOURITES' in image, 'AU menu missing from firmware'
+              assert b'RF Workbench' in image and 'FF_RF_ACTIVITY.CSV'.encode('utf-16le') in image, 'New workbench or logger missing'
+              assert 'frankenfox/tools/FrankenFox-Workbench.html' in t.getnames()
           PY
           sha256sum FrankenFox-SDR-H2-manager.zip FrankenFox-SDR-H2-SD-no-map.zip FrankenFox-SDR-corresponding-source.tar.gz > SHA256SUMS.txt
-      - name: Publish AU radio preview
+      - name: Publish RF workbench preview
         shell: bash
         run: |
           set -euo pipefail
@@ -104,16 +107,17 @@ jobs:
             exit 0
           fi
           cat > release-notes.md <<'EOF'
-          FrankenFox SDR AU radio preview for HackRF One / PortaPack H2, based on Mayhem v3.0.0.
+          FrankenFox SDR RF workbench preview for HackRF One / PortaPack H2, based on Mayhem v3.0.0.
 
-          - Receive > AU Radio with direct NFM audio tuning for 6m (52.525 MHz), 2m (146.500 MHz) and 70cm (439.000 MHz).
-          - AU Channels: editable FREQMAN category of five receive presets, including two APRS frequencies (not a new decoder).
-          - Favourites: creates FF_FAVOURITES.TXT on demand without truncating existing favourites; save via the existing frequency save menu.
-          - Band Ranges opens Looking Glass; matching SD files add AU 6m, 2m and 70cm spectrum ranges.
-          - Uses WIA Australian Amateur Radio Band Plan, February 2026: https://www.wia.org.au/members/bandplans/data/
-          - Preserves v0.3 home menu and blue palette, existing USB protocol, Windows 7 manager, and v0.2 branding.
+          - Offline FrankenFox-Workbench.html in the manager ZIP: repeater CSV import/filter/export, band explorer, antenna length and RF power calculations, scan activity CSV summaries, local diagnostics-file viewing.
+          - Receive > AU Radio adds an imported repeater category shortcut and APRS monitor shortcut.
+          - APRS adds Australian 6m and 70cm presets and defaults to Australia for new settings; existing saved settings retained. No new demodulator.
+          - RF Tools > RF Workbench: shortcuts to existing antenna length, calculator, Recon, spectrum and file manager.
+          - Recon logs timestamp, tuned frequency Hz and relative dB reading to LOGS/FF_RF_ACTIVITY.CSV once per lock when Recon autosave is enabled. No audio or received message payload in this log.
+          - Satellite tracking, digital mode identification, DMR/P25 reception, enhanced POCSAG and live HamHub device management remain development priorities, not implemented in this preview.
+          - WIA reference and official repeater data download: https://www.wia.org.au/members/repeaters/data/ and https://www.wia.org.au/members/bandplans/data/
           - Matching SD applications, firmware, checksums and corresponding GPL source.
 
-          An H2 owner confirmed backup, flash and normal restart with v0.1 and the updated manager, and confirmed the branding in v0.2. The v0.3 interface has received positive user feedback. The new AU Radio menu, tuning and favourites in v0.4 have not been physically tested. Back up both SPI flash and SD card, retain official Mayhem recovery tools, extract the manager ZIP and use its confirmed flash option. Use matching SD files. No RF drivers or CPLD firmware changed.
+          An H2 owner confirmed backup, flash and normal restart with v0.1 and the updated manager, and confirmed the branding in v0.2. The v0.3 interface has received positive user feedback. The new workbench, activity logger and APRS presets have not been physically tested. Back up both SPI flash and SD card, retain official Mayhem recovery tools, extract the manager ZIP and use its confirmed flash option. Use matching SD files. No RF drivers or CPLD firmware changed.
           EOF
-          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title 'FrankenFox SDR v0.4.0-alpha.1 – H2 AU radio preview' --notes-file release-notes.md --prerelease
+          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --title 'FrankenFox SDR v0.5.0-alpha.1 – H2 RF workbench preview' --notes-file release-notes.md --prerelease

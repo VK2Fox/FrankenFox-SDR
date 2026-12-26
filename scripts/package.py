@@ -23,6 +23,7 @@ shutil.copytree(src / "flashing/utils", stage / "utils", dirs_exist_ok=True)
 shutil.copytree(src / "flashing/driver", stage / "driver", dirs_exist_ok=True)
 for tool in (ROOT / "tools").glob("FrankenFox-Manager.*"):
     shutil.copy2(tool, stage)
+shutil.copy2(ROOT / "tools/FrankenFox-Workbench.html", stage)
 shutil.copy2(ROOT / "README.md", stage)
 shutil.copy2(ROOT / "LICENSE", stage)
 (fw / "SHA256SUMS.txt").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(fw.iterdir()) if p.suffix in (".bin", ".dfu")), encoding="ascii")
