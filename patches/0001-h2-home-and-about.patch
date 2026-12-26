@@ -1,3 +1,15 @@
+diff --git a/firmware/application/CMakeLists.txt b/firmware/application/CMakeLists.txt
+index 95adb3d..4fc5a8b 100644
+--- a/firmware/application/CMakeLists.txt
++++ b/firmware/application/CMakeLists.txt
+@@ -330,7 +330,6 @@ set(CPPSRC
+ 	# apps/ui_test.cpp
+ 	apps/ui_text_editor.cpp
+ 	apps/ui_touch_calibration.cpp
+-	apps/ui_touchtunes.cpp
+ 	apps/ui_weatherstation.cpp
+ 	protocols/aprs.cpp
+ 	protocols/ax25.cpp
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
 index 86e188b..90ed1d3 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
@@ -678,10 +690,18 @@ index cd76ee1..9463d9d 100644
  
      app.seek(0);
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..8c180d3 100644
+index 6184e7f..d1502ce 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
-@@ -98,20 +98,100 @@ namespace pmem = portapack::persistent_memory;
+@@ -52,7 +52,6 @@
+ #include "ui_ss_viewer.hpp"
+ // #include "ui_test.hpp"
+ #include "ui_text_editor.hpp"
+-#include "ui_touchtunes.hpp"
+ #include "ui_weatherstation.hpp"
+ #include "ui_subghzd.hpp"
+ #include "ui_battinfo.hpp"
+@@ -98,20 +97,100 @@ namespace pmem = portapack::persistent_memory;
  
  namespace ui {
  
@@ -791,7 +811,16 @@ index 6184e7f..8c180d3 100644
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
      {"adsbrx", "ADS-B", RX, Color::green(), &bitmap_icon_adsb, new ViewFactory<ui::external_app::adsbrx::ADSBRxView>()},
-@@ -143,6 +223,7 @@ const NavigationView::AppList NavigationView::appList = {
+@@ -133,7 +212,7 @@ const NavigationView::AppList NavigationView::appList = {
+     {"bletx", "BLE Tx", TX, ui::Color::green(), &bitmap_icon_btle, new ViewFactory<BLETxView>()},
+     {"ooktx", "OOK", TX, ui::Color::yellow(), &bitmap_icon_remote, new ViewFactory<EncodersView>()},
+     {"rdstx", "RDS", TX, ui::Color::green(), &bitmap_icon_rds, new ViewFactory<RDSView>()},
+-    {"touchtune", "TouchTune", TX, ui::Color::green(), &bitmap_icon_touchtunes, new ViewFactory<TouchTunesView>()},
++    // Exclude the legacy jukebox remote/jamming app from the 1 MiB FrankenFox H2 build.
+ #if FLASH_TIER >= 1
+     {"flippertx", "FlipperTx", TX, Color::yellow(), &bitmap_icon_remote, new ViewFactory<ui::external_app::flippertx::FlipperTxView>()},
+ #endif
+@@ -143,6 +222,7 @@ const NavigationView::AppList NavigationView::appList = {
      /* TRX ********************************************************************/
      {"microphone", "Mic", TRX, Color::green(), &bitmap_icon_microphone, new ViewFactory<MicTXView>()},
      /* UTILITIES *************************************************************/
@@ -799,7 +828,7 @@ index 6184e7f..8c180d3 100644
      {"filemanager", "File Manager", UTILITIES, Color::green(), &bitmap_icon_dir, new ViewFactory<FileManagerView>()},
      {"freqman", "Freq. Manager", UTILITIES, Color::green(), &bitmap_icon_freqman, new ViewFactory<FrequencyManagerView>()},
      {"iqtrim", "IQ Trim", UTILITIES, Color::orange(), &bitmap_icon_trim, new ViewFactory<IQTrimView>()},
-@@ -440,6 +521,9 @@ void SystemStatusView::on_battery_details() {
+@@ -440,6 +520,9 @@ void SystemStatusView::on_battery_details() {
  }
  
  void SystemStatusView::on_battery_data(const BatteryStateMessage* msg) {
@@ -809,7 +838,7 @@ index 6184e7f..8c180d3 100644
      if (!batt_was_inited) {
          batt_was_inited = true;
          refresh();
-@@ -697,6 +781,7 @@ InformationView::InformationView(
+@@ -697,6 +780,7 @@ InformationView::InformationView(
      add_children({&backdrop,
                    &search_icon,
                    &version,
@@ -817,7 +846,7 @@ index 6184e7f..8c180d3 100644
                    &ltime});
  
  #if GCC_VERSION_MISMATCH
-@@ -710,6 +795,7 @@ InformationView::InformationView(
+@@ -710,6 +794,7 @@ InformationView::InformationView(
          version.set_style(Theme::getInstance()->error_dark);
      }
  
@@ -825,7 +854,7 @@ index 6184e7f..8c180d3 100644
      ltime.set_style(Theme::getInstance()->bg_darker);
      refresh();
      set_dirty();
-@@ -718,7 +804,24 @@ InformationView::InformationView(
+@@ -718,7 +803,24 @@ InformationView::InformationView(
  void InformationView::refresh() {
      ltime.set_hide_clock(pmem::hide_clock());
      ltime.set_seconds_enabled(true);
@@ -851,7 +880,7 @@ index 6184e7f..8c180d3 100644
  }
  
  bool InformationView::firmware_checksum_error() {
-@@ -1045,6 +1148,22 @@ void AppSearchResultsView::on_populate() {
+@@ -1045,6 +1147,22 @@ void AppSearchResultsView::on_populate() {
      }
  }
  
@@ -874,7 +903,7 @@ index 6184e7f..8c180d3 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1184,35 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1183,35 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
@@ -912,7 +941,7 @@ index 6184e7f..8c180d3 100644
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1101,6 +1241,9 @@ SystemView::SystemView(
+@@ -1101,6 +1240,9 @@ SystemView::SystemView(
          {{0, status_view_height},
           {parent_rect.width(), static_cast<Dim>(parent_rect.height() - status_view_height)}});
  
@@ -922,7 +951,7 @@ index 6184e7f..8c180d3 100644
      add_child(&info_view);
      info_view.set_parent_rect(
          {{0, screen_height - 16},
-@@ -1255,20 +1398,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1397,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();

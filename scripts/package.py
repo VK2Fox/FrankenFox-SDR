@@ -8,8 +8,8 @@ import tarfile
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-release = "v0.5.2-alpha.1"
-embedded = "v3.0.0-ff.0.5.2"
+release = "v0.5.2-alpha.2"
+embedded = "v3.0.0-ff.0.5.2-r2"
 display = "FF 0.5.2"
 prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
