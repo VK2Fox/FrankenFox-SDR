@@ -18,13 +18,15 @@ Extract the manager ZIP; run FrankenFox-Manager.bat from the extracted folder.
 Review the manager script before running. The launcher applies a process-only
 PowerShell execution policy for compatibility; it does not change system policy.
 Manager hotfix: use older .NET-compatible SHA-256 cleanup (Close/Clear), preserving
-checksum verification. Existing alpha.1 users can replace the two manager scripts
+checksum verification. The backup also uses the bundled utility's full read range
+for the detected board ID and validates its exit status and byte count before writing.
+Existing alpha.1 users can replace the two manager scripts
 from main in their extracted package; no firmware rebuild is required.
 Close PuTTY and browser serial tabs. Normal mode (1D50:6018) uses USB Serial CDC;
 HackRF mode (1D50:6089) and LPC DFU (1FC9:000C) use WinUSB.
 The manager uses PowerShell 2.0-compatible syntax, not browser Web Serial.
-It offers read-only serial diagnostics, USB identification, 1 MiB firmware
-backup, temporary RAM recovery and explicitly confirmed flashing. Native Windows
+It offers read-only serial diagnostics, USB identification, full tool-addressable SPI flash
+backup (2 MiB for board ID 2, 1 MiB for board ID 4), temporary RAM recovery and explicitly confirmed flashing. Native Windows
 behavior is not yet tested; if needed use the proven official Mayhem batch file
 and original release to recover. Verify the COM port belongs to the H2.
 
