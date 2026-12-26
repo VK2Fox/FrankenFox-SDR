@@ -14,6 +14,86 @@ index 86e188b..f5859b1 100644
      "#****** Mayhem Community ******",
      " ",
      "  https://discord.hackrf.app",
+diff --git a/firmware/application/apps/ui_freqman.cpp b/firmware/application/apps/ui_freqman.cpp
+index e543fa0..d5272a2 100644
+--- a/firmware/application/apps/ui_freqman.cpp
++++ b/firmware/application/apps/ui_freqman.cpp
+@@ -118,10 +118,8 @@ void FreqManBaseView::change_category(size_t new_index) {
+         return;
+ 
+     current_category_index = new_index;
+-    if (!db_.open(get_freqman_path(current_category()))) {
+-        error_ = ERROR_ACCESS;
+-    }
+-
++    db_.close();
++    error_ = db_.open(get_freqman_path(current_category())) ? NO_ERROR : ERROR_ACCESS;
+     freqlist_view.set_db(db_);
+ }
+ 
+@@ -144,8 +142,15 @@ void FreqManBaseView::refresh_categories() {
+     });
+ 
+     // Preserve last selection; ensure in range.
+-    current_category_index = clip(current_category_index, 0u, new_categories.size());
+-    auto saved_index = current_category_index;
++    if (new_categories.empty()) {
++        db_.close();
++        current_category_index = 0;
++        options_category.set_options(std::move(new_categories));
++        freqlist_view.set_db(db_);
++        error_ = ERROR_NOFILES;
++        return;
++    }
++    const auto saved_index = std::min(current_category_index, new_categories.size() - 1);
+     options_category.set_options(std::move(new_categories));
+     options_category.set_selected_index(saved_index);
+ }
+@@ -298,8 +303,30 @@ void FrequencyManagerView::on_del_entry() {
+ }
+ 
+ FrequencyManagerView::FrequencyManagerView(
+-    NavigationView& nav)
++    NavigationView& nav, const char* initial_category, bool create_category)
+     : FreqManBaseView(nav) {
++    if (initial_category != nullptr) {
++        if (create_category) {
++            // FA_OPEN_ALWAYS creates only when absent, never truncates a user's favourites.
++            db_.close();
++            if (db_.open(get_freqman_path(initial_category), true)) {
++                db_.close();
++                refresh_categories();
++            }
++        }
++        bool found = false;
++        for (size_t i = 0; i < categories().size(); ++i) {
++            if (categories()[i].first == initial_category) {
++                options_category.set_selected_index(i);
++                found = true;
++                break;
++            }
++        }
++        if (!found) {
++            db_.close();
++            error_ = ERROR_ACCESS;
++        }
++    }
+     add_children(
+         {&freqlist_view,
+          &button_add_category,
+diff --git a/firmware/application/apps/ui_freqman.hpp b/firmware/application/apps/ui_freqman.hpp
+index 6f301cb..ccc8a88 100644
+--- a/firmware/application/apps/ui_freqman.hpp
++++ b/firmware/application/apps/ui_freqman.hpp
+@@ -119,7 +119,7 @@ class FrequencyLoadView : public FreqManBaseView {
+ 
+ class FrequencyManagerView : public FreqManBaseView {
+    public:
+-    FrequencyManagerView(NavigationView& nav);
++    FrequencyManagerView(NavigationView& nav, const char* initial_category = nullptr, bool create_category = false);
+     std::string title() const override { return "Freqman"; }
+ 
+    private:
 diff --git a/firmware/application/apps/ui_settings.hpp b/firmware/application/apps/ui_settings.hpp
 index cc2e7fe..e39a1b9 100644
 --- a/firmware/application/apps/ui_settings.hpp
@@ -472,15 +552,48 @@ index 97bcaa7..b4ae3f6 100644
      for (auto& item : menu_item_views) {
          if ((i + offset) >= menu_items.size()) {
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..8d6f879 100644
+index 6184e7f..4019f0a 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
-@@ -98,19 +98,24 @@ namespace pmem = portapack::persistent_memory;
+@@ -98,20 +98,59 @@ namespace pmem = portapack::persistent_memory;
  
  namespace ui {
  
 +// Internal-only menu location; existing external application locations stay unchanged.
 +static constexpr auto more_apps_location = static_cast<app_location_t>(8);
++
++// Australian receive shortcuts, implemented using the existing audio RX
++// application. No transmit or baseband changes are involved.
++class AustralianRadioMenuView : public BtnGridView {
++   public:
++    explicit AustralianRadioMenuView(NavigationView& nav) : nav_(nav) {
++        set_max_rows(2);
++    }
++    std::string title() const override { return "AU Radio"; }
++
++   private:
++    NavigationView& nav_;
++
++    void tune(rf::Frequency frequency) {
++        ReceiverModel::settings_t settings{};
++        settings.frequency_app_override = frequency;
++        settings.frequency_step = 25000;
++        settings.mode = ReceiverModel::Mode::NarrowbandFMAudio;
++        nav_.push<AnalogAudioView>(settings);
++    }
++
++    void on_populate() override {
++        if (pmem::show_gui_return_icon()) {
++            add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
++        }
++        add_item({"6m 52.525", Color::cyan(), &bitmap_icon_speaker, [this]() { tune(52525000); }}, true);
++        add_item({"2m 146.500", Color::cyan(), &bitmap_icon_speaker, [this]() { tune(146500000); }}, true);
++        add_item({"70cm 439.000", Color::cyan(), &bitmap_icon_speaker, [this]() { tune(439000000); }}, true);
++        add_item({"AU Channels", Color::cyan(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_AU_CALLS"); }}, true);
++        add_item({"Favourites", Color::yellow(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_FAVOURITES", true); }}, true);
++        add_item({"Band Ranges", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
++    }
++};
 +
  // TODO(u-foka): Check consistency of command names (where we add rx/tx postfix)
  const NavigationView::AppList NavigationView::appList = {
@@ -506,9 +619,11 @@ index 6184e7f..8d6f879 100644
 +    {"replay", "Replay", more_apps_location, Color::orange(), &bitmap_icon_replay, new ViewFactory<PlaylistView>()},
 +    {nullptr, "Games", more_apps_location, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
      /* RX ********************************************************************/
++    {"auradio", "AU Radio", RX, Color::cyan(), &bitmap_icon_freqman, new ViewFactory<AustralianRadioMenuView>()},
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
-@@ -1045,6 +1050,22 @@ void AppSearchResultsView::on_populate() {
+     {"adsbrx", "ADS-B", RX, Color::green(), &bitmap_icon_adsb, new ViewFactory<ui::external_app::adsbrx::ADSBRxView>()},
+@@ -1045,6 +1084,22 @@ void AppSearchResultsView::on_populate() {
      }
  }
  
@@ -531,7 +646,7 @@ index 6184e7f..8d6f879 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1086,13 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1120,13 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
@@ -547,7 +662,7 @@ index 6184e7f..8d6f879 100644
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1255,20 +1275,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1309,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();
@@ -718,3 +833,23 @@ zd9tz%djiO^l?>bw@*jxya4a=Wqxb;gT+*n|0B5Bh3B|IWRUPvAsvaF3#Ll7j+4WcW
 z=&W(xIi9_oo`xeU8<xg9hm{lT*1r9pE-3w_=IDEyf1>w@hwPdELZMJ7JRct^0iTWb
 S`7G)H0000<MNUMnLSTXxw3TT9
 
+diff --git a/sdcard/FREQMAN/FF_AU_CALLS.TXT b/sdcard/FREQMAN/FF_AU_CALLS.TXT
+new file mode 100644
+index 0000000..cfe2802
+--- /dev/null
++++ b/sdcard/FREQMAN/FF_AU_CALLS.TXT
+@@ -0,0 +1,5 @@
++f=52525000,m=NFM,bw=11k,d=6m FM call
++f=146500000,m=NFM,bw=11k,d=2m FM call
++f=439000000,m=NFM,bw=11k,d=70cm FM call
++f=145175000,m=NFM,bw=11k,d=2m APRS
++f=52050000,m=NFM,bw=11k,d=6m APRS
+diff --git a/sdcard/LOOKINGGLASS/FF_AU_AMATEUR.TXT b/sdcard/LOOKINGGLASS/FF_AU_AMATEUR.TXT
+new file mode 100644
+index 0000000..f3e62c7
+--- /dev/null
++++ b/sdcard/LOOKINGGLASS/FF_AU_AMATEUR.TXT
+@@ -0,0 +1,3 @@
++50,54,AU 6m
++144,148,AU 2m
++430,450,AU 70cm
