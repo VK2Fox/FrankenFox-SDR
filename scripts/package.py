@@ -8,9 +8,9 @@ import tarfile
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-release = "v0.5.2-alpha.2"
-embedded = "v3.0.0-ff.0.5.2-r2"
-display = "FF 0.5.2"
+release = "v0.6.0-alpha.1"
+embedded = "v3.0.0-ff.0.6.0"
+display = "FF 0.6.0"
 prefix = f"FrankenFox-SDR-{release}"
 src, dist = map(lambda s: pathlib.Path(s).resolve(), sys.argv[1:])
 dist.mkdir(parents=True, exist_ok=True)
@@ -59,8 +59,9 @@ for app in ppma:
         header = f.read(16)
     if len(header) != 16 or struct.unpack_from("<II", header, 8) != (3, expected_version):
         raise SystemExit(f"Outdated or malformed external app: {app.name}")
-if not (apps / "foxhunt_rx.ppma").is_file():
-    raise SystemExit("Fox Hunt SD application missing")
+for required in ("foxhunt_rx.ppma", "ff_field_tools.ppma", "ff_repeaters.ppma"):
+    if not (apps / required).is_file():
+        raise SystemExit(f"Required SD application missing: {required}")
 updates = sd / "FIRMWARE"
 updates.mkdir(exist_ok=True)
 shutil.copy2(binary, updates / "frankenfox_hackrf.bin")

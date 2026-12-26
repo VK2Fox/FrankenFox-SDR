@@ -3,7 +3,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 upstream="$root/.build/upstream"
-version="v3.0.0-ff.0.5.2-r2"
+version="v3.0.0-ff.0.6.0"
 pin="93e59c888f745a93899343cf7fc4784e124113f3"
 mkdir -p "$root/.build"
 if [[ ! -d "$upstream/.git" ]]; then

@@ -1,19 +1,19 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.5.2 Fox Hunt and battery preview — experimental.** Uses Mayhem v3.0.0
+**v0.6.0 Amateur Radio Field Tools preview — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
-The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.5.2 and the About screen identifies FrankenFox v0.5.2. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.5.2-r2 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Remaining application command names, USB protocol, hardware drivers and CPLD code are retained. The legacy TouchTune jukebox remote/transmit app (including its jamming function) is excluded from this 1 MiB H2 build to reclaim flash space; no other application is intentionally removed. This is not a new DSP engine or a verified TX lockout.
+New SD-based Field Tools: antenna starting lengths, wavelength, power after cable loss, SWR reflection, and 6m/2m/70cm reference ranges and calling presets. AU Radio > Repeaters searches imported analog FM repeater lists by callsign/location/state and band; use the PC Workbench to export a filtered WIA list (no database bundled). The Fox Hunt app displays current and resettable peak relative dB with existing history; audible strength is deferred. Battery diagnostics rescan supported sensors on opening; NO SENS means no supported sensor detected, BAT N/A means a sensor has no valid reading. No software-only estimate is invented.
+
+The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.6.0 and the About screen identifies FrankenFox v0.6.0. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.6.0 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Remaining application command names, USB protocol, hardware drivers and CPLD code are retained. The legacy TouchTune jukebox remote/transmit app (including its jamming function) is excluded from this 1 MiB H2 build to reclaim flash space; no other application is intentionally removed. This is not a new DSP engine or a verified TX lockout.
 
 ## Fox Hunt and battery
 Home > Fox Hunt launches the existing receive-only foxhunt_rx.ppma app from
-the matching SD package. Home > Battery opens voltage/current/charge details
-if a supported sensor is detected. The footer shows BAT N/A until valid data
-arrives, BAT~ for a voltage-derived approximate percentage, and + when charging
+the matching SD package. Home > Battery always opens diagnostics and requests an I2C rescan. The footer shows NO SENS if unsupported, BAT N/A if no valid reading has arrived, BAT~ for a voltage-derived approximate percentage, and + when charging
 is reported. MAX17055 and ADS1110 are the existing supported battery sensors;
 H2 hardware varies and firmware alone cannot measure an unconnected battery.
 The home footer keeps time but omits the date to make room for the meter.
-No original apps are removed. The SD package excludes Mayhem's two original
+The SD package excludes Mayhem's two original
 splash BMPs; rename existing SPLASH or root splash.bmp to preserve a backup.
 All .ppma files in the release are checked for the exact embedded version.
 Replace the entire APPS folder with the matching release after backing it up;
@@ -43,15 +43,15 @@ repeater CSV from https://www.wia.org.au/members/repeaters/data/ and select the
 correct repeater OUTPUT frequency, mode and callsign/location columns. Filter
 and export up to 150 unique explicitly analog output frequencies per list as
 FF_AU_REPEATS.TXT into /FREQMAN on the SD card. The on-device AU Radio > Repeaters
-shortcut opens that imported category. The full live WIA file is not bundled;
+shortcut searches that imported list by band and text. The full live WIA file is not bundled;
 digital directory entries can be searched but are not decoded. Real WIA CSV
 headers were not retrievable during implementation; manual column mapping is
 provided and tested with synthetic CSV, not the live directory.
 
 The offline workbench includes three VHF/UHF band shortcuts, wavelength and
 antenna length estimation, dBm-to-watts, and activity-log summaries. Home >
-RF Workbench opens existing antenna length, calculator, Recon, Looking Glass
-and file manager apps. Existing APRS decoding is retained; fresh defaults use
+RF Workbench opens existing antenna length, new FF Field Tools, Recon, Looking Glass
+and file manager apps. The original calculator remains in RF Tools. Existing APRS decoding is retained; fresh defaults use
 Australia and AU6/AU7 select 52.050/439.100 MHz respectively. Back up and use
 matching SD apps. With Recon autosave enabled (not Scanner mode), each new
 lock also attempts to append RTC timestamp, frequency Hz and relative dB
@@ -82,7 +82,7 @@ experimental prerelease, not a stable release. Do not flash unless the build suc
 ## Windows 7 / H2
 Extract the versioned manager ZIP into a new folder, not over an older
 installation. Run FrankenFox-Manager.bat from that folder. The title shows
-v0.5.2-alpha.2. Option 6 checks the package manifest, SHA-256, and embedded
+v0.6.0-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
 version without connecting to the H2. Option 5 repeats those checks before
 the existing backup and flash process. After restart, normal-mode option 1
 compares serial info with the expected version. Copy the matching versioned

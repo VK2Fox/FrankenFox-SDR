@@ -11,7 +11,7 @@ index 95adb3d..4fc5a8b 100644
  	protocols/aprs.cpp
  	protocols/ax25.cpp
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..90ed1d3 100644
+index 86e188b..0896ef4 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
 @@ -8,6 +8,12 @@ namespace ui {
@@ -21,12 +21,54 @@ index 86e188b..90ed1d3 100644
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
-+    "FrankenFox v0.5.2",
++    "FrankenFox v0.6.0",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
      " ",
      "  https://discord.hackrf.app",
+diff --git a/firmware/application/apps/ui_battinfo.cpp b/firmware/application/apps/ui_battinfo.cpp
+index a990665..17ba003 100644
+--- a/firmware/application/apps/ui_battinfo.cpp
++++ b/firmware/application/apps/ui_battinfo.cpp
+@@ -53,11 +53,16 @@ void BattinfoView::update_result() {
+         text_current.set("-");
+         text_charge.set("-");
+         text_ttef.set("-");
+-        text_method.set("-");
++        text_method.set("No sensor");
++        text_capacity.set("-");
++        labels_opt.hidden(true);
++        button_settings.hidden(true);
+         // text_warn.set("");
+         return;
+     }
+     bool uichg = false;
++    button_settings.hidden(false);
++    text_capacity.set(to_string_dec_uint(persistent_memory::battery_cap_mah()) + " mAh");
+     uint8_t valid_mask = 0;
+     bool battMayChanged = false;
+     battery::BatteryManagement::getBatteryInfo(valid_mask, percent, voltage, current, battMayChanged);
+@@ -142,8 +147,10 @@ void BattinfoView::update_result() {
+     }
+     if ((valid_mask & battery::BatteryManagement::BATT_VALID_PERCENT) == battery::BatteryManagement::BATT_VALID_PERCENT) {
+         text_method.set("IC");
+-    } else {
++    } else if (valid_mask & battery::BatteryManagement::BATT_VALID_VOLTAGE) {
+         text_method.set("Voltage");
++    } else {
++        text_method.set("No reading");
+     }
+     if (battMayChanged) text_capacity.set_style(Theme::getInstance()->fg_red);
+     if (uichg) set_dirty();
+@@ -176,6 +183,7 @@ BattinfoView::BattinfoView(NavigationView& nav)
+     };
+     text_capacity.set(to_string_dec_uint(persistent_memory::battery_cap_mah()) + " mAh");
+     if (!persistent_memory::battery_cap_valid()) text_capacity.set_style(Theme::getInstance()->fg_red);
++    i2cdev::I2CDevManager::manual_scan();
+     update_result();
+     if (thread == nullptr) thread = chThdCreateFromHeap(NULL, 1024, NORMALPRIO + 10, BattinfoView::static_fn, this);
+ }
 diff --git a/firmware/application/apps/ui_freqman.cpp b/firmware/application/apps/ui_freqman.cpp
 index e543fa0..d5272a2 100644
 --- a/firmware/application/apps/ui_freqman.cpp
@@ -432,6 +474,334 @@ index 0868561..1ebfc92 100644
  
      FrequencyField field_frequency{
          {UI_POS_X(3), UI_POS_Y(0)}};
+diff --git a/firmware/application/external/external.cmake b/firmware/application/external/external.cmake
+index a4c7cb9..85bae42 100644
+--- a/firmware/application/external/external.cmake
++++ b/firmware/application/external/external.cmake
+@@ -67,6 +67,9 @@ set(EXTCPPSRC
+ 	external/extsensors/ui_extsensors.hpp
+ 
+ 	#foxhunt 0
++	external/ff_field_tools/main.cpp
++	external/ff_repeaters/main.cpp
++
+ 	external/foxhunt/main.cpp
+ 	external/foxhunt/ui_foxhunt_rx.cpp
+ 	external/foxhunt/ui_foxhunt_rx.hpp
+@@ -529,6 +532,8 @@ set(EXTCPPSRC
+ )
+ 
+ set(EXTAPPLIST
++	ff_field_tools
++	ff_repeaters
+ 	afsk_rx
+ 	calculator
+ 	font_viewer
+diff --git a/firmware/application/external/ff_field_tools/main.cpp b/firmware/application/external/ff_field_tools/main.cpp
+new file mode 100644
+index 0000000..6b46273
+--- /dev/null
++++ b/firmware/application/external/ff_field_tools/main.cpp
+@@ -0,0 +1,112 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ui.hpp"
++#include "ui_navigation.hpp"
++#include "external_app.hpp"
++
++#include "ui_receiver.hpp"
++#include "string_format.hpp"
++#include <cmath>
++
++namespace ui::external_app::ff_field_tools {
++
++class FieldToolsView : public View {
++public:
++    explicit FieldToolsView(NavigationView& nav) : nav_{nav} {
++        add_children({&labels, &presets, &frequency, &factor, &power, &loss, &swr,
++                      &band, &wave, &quarter, &dipole, &five_eighth, &power_out, &reflected, &back});
++        frequency.set_value(146500000);
++        factor.set_value(95);
++        power.set_value(30);
++        loss.set_value(0);
++        swr.set_value(10);
++        frequency.on_edit = [this]() {
++            auto keypad = nav_.push<FrequencyKeypadView>(frequency.value());
++            keypad->on_changed = [this](rf::Frequency f) { frequency.set_value(f); };
++        };
++        frequency.on_change = [this](rf::Frequency) { update(); };
++        presets.on_change = [this](size_t, int32_t khz) {
++            if (khz) frequency.set_value(static_cast<rf::Frequency>(khz) * 1000);
++            update();
++        };
++        factor.on_change = [this](int32_t) { update(); };
++        power.on_change = [this](int32_t) { update(); };
++        loss.on_change = [this](int32_t) { update(); };
++        swr.on_change = [this](int32_t) { update(); };
++        back.on_select = [this](Button&) { nav_.pop(); };
++        update();
++    }
++    std::string title() const override { return "FF Field Tools"; }
++    void focus() override { frequency.focus(); }
++
++private:
++    NavigationView& nav_;
++    Labels labels{
++        {{0, 0}, "AU preset:", Color::cyan()},
++        {{0, 16}, "Freq:", Color::cyan()},
++        {{0, 32}, "Length factor %:", Color::light_grey()},
++        {{0, 48}, "Power dBm:", Color::light_grey()},
++        {{0, 64}, "Loss (0.1dB):", Color::light_grey()},
++        {{0, 80}, "SWR (x10):", Color::light_grey()},
++        {{0, 112}, "Wavelength:", Color::light_grey()},
++        {{0, 128}, "1/4 / leg:", Color::light_grey()},
++        {{0, 144}, "Dipole total:", Color::light_grey()},
++        {{0, 160}, "5/8 vertical:", Color::light_grey()},
++        {{0, 176}, "After loss:", Color::light_grey()},
++        {{0, 192}, "Reflected:", Color::light_grey()},
++        {{0, 216}, "Lengths are starting values.", Color::light_grey()},
++        {{0, 232}, "Trim and test your antenna.", Color::light_grey()}
++    };
++    OptionsField presets{{88, 0}, 18, {{"Custom", 0}, {"6m FM call", 52525}, {"2m FM call", 146500}, {"70cm FM call", 439000}, {"2m APRS", 145175}, {"6m APRS", 52050}}};
++    FrequencyField frequency{{88, 16}};
++    NumberField factor{{144, 32}, 3, {1, 100}, 1, ' '};
++    NumberField power{{144, 48}, 4, {-30, 60}, 1, ' '};
++    NumberField loss{{144, 64}, 3, {0, 600}, 1, ' '};
++    NumberField swr{{144, 80}, 3, {10, 100}, 1, ' '};
++    Text band{{0, 96, 240, 16}, ""};
++    Text wave{{112, 112, 128, 16}, ""};
++    Text quarter{{112, 128, 128, 16}, ""};
++    Text dipole{{112, 144, 128, 16}, ""};
++    Text five_eighth{{112, 160, 128, 16}, ""};
++    Text power_out{{112, 176, 128, 16}, ""};
++    Text reflected{{112, 192, 128, 16}, ""};
++    Button back{{72, 252, 96, 24}, "Back"};
++    static std::string metres(float m) { return to_string_decimal(m, 3) + " m"; }
++    void update() {
++        const auto f = frequency.value();
++        if (f <= 0) return;
++        if (f >= 50000000 && f <= 54000000) band.set("6m ref: 50-54 MHz");
++        else if (f >= 144000000 && f <= 148000000) band.set("2m ref: 144-148 MHz");
++        else if (f >= 430000000 && f <= 450000000) band.set("70cm ref: 430-450 MHz");
++        else band.set("Outside AU VHF/UHF presets");
++        const float lambda = 299792458.0f / static_cast<float>(f);
++        const float corrected = lambda * factor.value() / 100.0f;
++        wave.set(metres(lambda));
++        quarter.set(metres(corrected / 4.0f));
++        dipole.set(metres(corrected / 2.0f));
++        five_eighth.set(metres(corrected * 0.625f));
++        const float dbm = power.value() - loss.value() / 10.0f;
++        const float mw = std::pow(10.0f, dbm / 10.0f);
++        // Show received power in engineering units without pretending to measure it.
++        power_out.set(to_string_decimal(dbm, 1) + " dBm");
++        if (mw >= 1000.0f) power_out.set(to_string_decimal(mw / 1000.0f, 2) + " W");
++        else if (mw >= 0.1f) power_out.set(to_string_decimal(mw, 2) + " mW");
++        const float ratio = swr.value() / 10.0f;
++        const float gamma = (ratio - 1.0f) / (ratio + 1.0f);
++        reflected.set(to_string_decimal(100.0f * gamma * gamma, 1) + " %");
++    }
++};
++
++void initialize_app(NavigationView& nav) { nav.push<FieldToolsView>(); }
++}
++
++extern "C" {
++__attribute__((section(".external_app.app_ff_field_tools.application_information"), used)) application_information_t _application_information_ff_field_tools = {
++    (uint8_t*)0x00000000,
++    ui::external_app::ff_field_tools::initialize_app,
++    CURRENT_HEADER_VERSION, VERSION_MD5,
++    "FF Field Tools",
++    {0x0, 0x0, 0xfc, 0x3f, 0x4, 0x20, 0xc4, 0x23, 0x44, 0x22, 0xc4, 0x23, 0x4, 0x20, 0x54, 0x35, 0x4, 0x20, 0x54, 0x35, 0x4, 0x20, 0x54, 0x35, 0x4, 0x20, 0xfc, 0x3f, 0x0, 0x0, 0x0, 0x0},
++    ui::Color::cyan().v, app_location_t::UTILITIES, -1,
++    {0, 0, 0, 0}, 0
++};
++}
+diff --git a/firmware/application/external/ff_field_tools/tier.txt b/firmware/application/external/ff_field_tools/tier.txt
+new file mode 100644
+index 0000000..573541a
+--- /dev/null
++++ b/firmware/application/external/ff_field_tools/tier.txt
+@@ -0,0 +1 @@
++0
+diff --git a/firmware/application/external/ff_repeaters/main.cpp b/firmware/application/external/ff_repeaters/main.cpp
+new file mode 100644
+index 0000000..10b89d9
+--- /dev/null
++++ b/firmware/application/external/ff_repeaters/main.cpp
+@@ -0,0 +1,107 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ui.hpp"
++#include "ui_navigation.hpp"
++#include "external_app.hpp"
++
++#include "file.hpp"
++#include "file_reader.hpp"
++#include "string_format.hpp"
++#include "ui_textentry.hpp"
++#include "freqman_db.hpp"
++
++namespace ui::external_app::ff_repeaters {
++class RepeaterView : public View {
++public:
++    explicit RepeaterView(NavigationView& nav) : nav_{nav} {
++        add_children({&label, &band, &search, &query_text, &count, &results, &previous, &next, &back});
++        band.on_change = [this](size_t, int32_t) { offset = 0; refresh(); };
++        search.on_select = [this](Button&) {
++            text_prompt(nav_, query, 20, ENTER_KEYBOARD_MODE_ALPHA,
++                [this](std::string&) { offset = 0; refresh(); });
++        };
++        previous.on_select = [this](Button&) { if (offset >= page_size) offset -= page_size; refresh(); };
++        next.on_select = [this](Button&) { if (offset + page_size < matches) offset += page_size; refresh(); };
++        back.on_select = [this](Button&) { nav_.pop(); };
++        refresh();
++    }
++    std::string title() const override { return "AU Repeater Find"; }
++    void focus() override { search.focus(); }
++
++private:
++    NavigationView& nav_;
++    std::string query{};
++    unsigned offset = 0, matches = 0;
++    static constexpr unsigned page_size = 5;
++    Labels label{{{0, 0}, "Band:", Color::cyan()}};
++    OptionsField band{{56, 0}, 10, {{"All", 0}, {"6m", 6}, {"2m", 2}, {"70cm", 70}}};
++    Button search{{0, 22, 80, 26}, "Search"};
++    Text query_text{{88, 26, 152, 16}, ""};
++    Text count{{0, 54, 240, 16}, ""};
++    Console results{{0, 72, 240, 160}};
++    Button previous{{0, 240, 72, 32}, "Prev"};
++    Button next{{84, 240, 72, 32}, "Next"};
++    Button back{{168, 240, 72, 32}, "Back"};
++    static std::string upper(std::string s) {
++        for (auto& c : s) if (c >= 'a' && c <= 'z') c -= 32;
++        return s;
++    }
++    bool in_band(uint64_t f) const {
++        switch (band.selected_index_value()) {
++        case 6: return f >= 50000000 && f <= 54000000;
++        case 2: return f >= 144000000 && f <= 148000000;
++        case 70: return f >= 430000000 && f <= 450000000;
++        default: return f > 0 && f <= 6000000000ULL;
++        }
++    }
++    void refresh() {
++        results.clear(true);
++        query_text.set(query.empty() ? "All analog RX" : query.substr(0, 19));
++        matches = 0;
++        File file;
++        if (file.open(get_freqman_path("FF_AU_REPEATS"))) {
++            count.set("No repeater list");
++            results.writeln("Export from PC Workbench");
++            results.writeln("to /FREQMAN/");
++            results.writeln("FF_AU_REPEATS.TXT");
++            return;
++        }
++        auto needle = upper(query);
++        auto reader = FileLineReader(file);
++        for (const auto& line : reader) {
++            if (line.rfind("f=", 0) != 0) continue;
++            const auto end = line.find(',');
++            const auto desc = line.find(",d=");
++            if (end == std::string::npos || desc == std::string::npos) continue;
++            uint64_t f = 0;
++            bool valid = end > 2 && end < 14;
++            for (size_t i = 2; valid && i < end; ++i) {
++                if (line[i] < '0' || line[i] > '9') valid = false;
++                else f = f * 10 + static_cast<unsigned>(line[i] - '0');
++            }
++            if (!valid || !in_band(f) || line.find(",m=NFM,") == std::string::npos) continue;
++            auto name = trim(std::string_view(line).substr(desc + 3));
++            if (upper(name).find(needle) == std::string::npos) continue;
++            if (matches >= offset && matches < offset + page_size) {
++                results.writeln(name.substr(0, 30));
++                results.writeln(to_string_short_freq(f) + " MHz FM RX");
++            }
++            ++matches;
++        }
++        count.set(to_string_dec_uint(matches) + " matches / page " + to_string_dec_uint(offset / page_size + 1));
++        if (!matches) results.writeln("No matching repeaters.");
++    }
++};
++void initialize_app(NavigationView& nav) { nav.push<RepeaterView>(); }
++}
++
++extern "C" {
++__attribute__((section(".external_app.app_ff_repeaters.application_information"), used)) application_information_t _application_information_ff_repeaters = {
++    (uint8_t*)0x00000000,
++    ui::external_app::ff_repeaters::initialize_app,
++    CURRENT_HEADER_VERSION, VERSION_MD5,
++    "AU Repeaters",
++    {0x0, 0x0, 0xfc, 0x3f, 0x4, 0x20, 0xc4, 0x23, 0x44, 0x22, 0xc4, 0x23, 0x4, 0x20, 0x54, 0x35, 0x4, 0x20, 0x54, 0x35, 0x4, 0x20, 0x54, 0x35, 0x4, 0x20, 0xfc, 0x3f, 0x0, 0x0, 0x0, 0x0},
++    ui::Color::cyan().v, app_location_t::RX, -1,
++    {0, 0, 0, 0}, 0
++};
++}
+diff --git a/firmware/application/external/ff_repeaters/tier.txt b/firmware/application/external/ff_repeaters/tier.txt
+new file mode 100644
+index 0000000..573541a
+--- /dev/null
++++ b/firmware/application/external/ff_repeaters/tier.txt
+@@ -0,0 +1 @@
++0
+diff --git a/firmware/application/external/foxhunt/ui_foxhunt_rx.cpp b/firmware/application/external/foxhunt/ui_foxhunt_rx.cpp
+index b809333..48f35ef 100644
+--- a/firmware/application/external/foxhunt/ui_foxhunt_rx.cpp
++++ b/firmware/application/external/foxhunt/ui_foxhunt_rx.cpp
+@@ -48,11 +48,22 @@ FoxhuntRxView::FoxhuntRxView(NavigationView& nav)
+                   &field_volume,
+                   &field_frequency,
+                   &freq_stats_db,
++                  &peak_stats_db,
++                  &reset_peak,
+                   &rssi_graph,
+                   &geomap,
+                   &clear_markers,
+                   &add_current_marker});
+ 
++    reset_peak.on_select = [this](Button&) {
++        peak_db = -1000;
++        peak_stats_db.set("Peak: -");
++    };
++    field_frequency.updated = [this](rf::Frequency) {
++        peak_db = -1000;
++        last_max_db = -1000;
++        peak_stats_db.set("Peak: -");
++    };
+     clear_markers.on_select = [this](Button&) {
+         geomap.clear_markers();
+     };
+@@ -80,12 +91,15 @@ FoxhuntRxView::~FoxhuntRxView() {
+ }
+ 
+ void FoxhuntRxView::on_statistics_update(const ChannelStatistics& statistics) {
+-    static int16_t last_max_db = -1000;
+     rssi_graph.add_values(rssi.get_min(), rssi.get_avg(), rssi.get_max(), statistics.max_db);
++    if (statistics.max_db > peak_db) {
++        peak_db = statistics.max_db;
++        peak_stats_db.set("Peak: " + to_string_dec_int(peak_db) + " dB");
++    }
+     // refresh db
+     if (last_max_db != statistics.max_db) {
+         last_max_db = statistics.max_db;
+-        freq_stats_db.set("Power: " + to_string_dec_int(statistics.max_db) + " db");
++        freq_stats_db.set("Now: " + to_string_dec_int(statistics.max_db) + " dB");
+     }
+ 
+ } /* on_statistic_updates */
+diff --git a/firmware/application/external/foxhunt/ui_foxhunt_rx.hpp b/firmware/application/external/foxhunt/ui_foxhunt_rx.hpp
+index f36e366..b0f4c17 100644
+--- a/firmware/application/external/foxhunt/ui_foxhunt_rx.hpp
++++ b/firmware/application/external/foxhunt/ui_foxhunt_rx.hpp
+@@ -72,6 +72,10 @@ class FoxhuntRxView : public View {
+     Text freq_stats_db{
+         {UI_POS_X(0), 2 * 16 + 4, 14 * 8, 14},
+     };
++    Text peak_stats_db{{112, 36, 128, 14}, "Peak: -"};
++    int16_t peak_db = -1000;
++    int16_t last_max_db = -1000;
++    Button reset_peak{{160, 18, 80, 16}, "Peak reset"};
+     RSSIGraph rssi_graph{
+         {0, 50, screen_width, 30},
+     };
 diff --git a/firmware/application/portapack.cpp b/firmware/application/portapack.cpp
 index 61120b5..328e999 100644
 --- a/firmware/application/portapack.cpp
@@ -690,7 +1060,7 @@ index cd76ee1..9463d9d 100644
  
      app.seek(0);
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..d1502ce 100644
+index 6184e7f..9168c3d 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
 @@ -52,7 +52,6 @@
@@ -701,7 +1071,7 @@ index 6184e7f..d1502ce 100644
  #include "ui_weatherstation.hpp"
  #include "ui_subghzd.hpp"
  #include "ui_battinfo.hpp"
-@@ -98,20 +97,100 @@ namespace pmem = portapack::persistent_memory;
+@@ -98,20 +97,98 @@ namespace pmem = portapack::persistent_memory;
  
  namespace ui {
  
@@ -748,10 +1118,8 @@ index 6184e7f..d1502ce 100644
 +        add_item({"Favourites", Color::yellow(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_FAVOURITES", true); }}, true);
 +        add_item({"Band Ranges", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
 +        add_item({"Repeaters", Color::cyan(), &bitmap_icon_freqman, [this]() {
-+            if (std::filesystem::file_exists(get_freqman_path("FF_AU_REPEATS")))
-+                nav_.push<FrequencyManagerView>("FF_AU_REPEATS");
-+            else
-+                nav_.display_modal("Repeaters", "Use Workbench to export\nFF_AU_REPEATS.TXT\ninto /FREQMAN on SD.");
++            if (!ExternalItemsMenuLoader::run_external_app(nav_, "ff_repeaters"))
++                nav_.display_modal("Repeaters", "Install matching SD apps.");
 +        }}, true);
 +        add_item({"APRS Monitor", Color::green(), &bitmap_icon_aprs, [this]() { launch_aprs(); }}, true);
 +    }
@@ -775,7 +1143,7 @@ index 6184e7f..d1502ce 100644
 +            add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
 +        }
 +        add_item({"Antenna", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("antenna_length"); }}, true);
-+        add_item({"Calculator", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("calculator"); }}, true);
++        add_item({"Field Tools", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("ff_field_tools"); }}, true);
 +        add_item({"Survey", Color::cyan(), &bitmap_icon_scanner, [this]() { nav_.push<ReconView>(); }}, true);
 +        add_item({"Spectrum", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
 +        add_item({"Activity Files", Color::cyan(), &bitmap_icon_dir, [this]() { nav_.push<FileManagerView>(); }}, true);
@@ -811,7 +1179,7 @@ index 6184e7f..d1502ce 100644
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
      {"adsbrx", "ADS-B", RX, Color::green(), &bitmap_icon_adsb, new ViewFactory<ui::external_app::adsbrx::ADSBRxView>()},
-@@ -133,7 +212,7 @@ const NavigationView::AppList NavigationView::appList = {
+@@ -133,7 +210,7 @@ const NavigationView::AppList NavigationView::appList = {
      {"bletx", "BLE Tx", TX, ui::Color::green(), &bitmap_icon_btle, new ViewFactory<BLETxView>()},
      {"ooktx", "OOK", TX, ui::Color::yellow(), &bitmap_icon_remote, new ViewFactory<EncodersView>()},
      {"rdstx", "RDS", TX, ui::Color::green(), &bitmap_icon_rds, new ViewFactory<RDSView>()},
@@ -820,7 +1188,7 @@ index 6184e7f..d1502ce 100644
  #if FLASH_TIER >= 1
      {"flippertx", "FlipperTx", TX, Color::yellow(), &bitmap_icon_remote, new ViewFactory<ui::external_app::flippertx::FlipperTxView>()},
  #endif
-@@ -143,6 +222,7 @@ const NavigationView::AppList NavigationView::appList = {
+@@ -143,6 +220,7 @@ const NavigationView::AppList NavigationView::appList = {
      /* TRX ********************************************************************/
      {"microphone", "Mic", TRX, Color::green(), &bitmap_icon_microphone, new ViewFactory<MicTXView>()},
      /* UTILITIES *************************************************************/
@@ -828,7 +1196,7 @@ index 6184e7f..d1502ce 100644
      {"filemanager", "File Manager", UTILITIES, Color::green(), &bitmap_icon_dir, new ViewFactory<FileManagerView>()},
      {"freqman", "Freq. Manager", UTILITIES, Color::green(), &bitmap_icon_freqman, new ViewFactory<FrequencyManagerView>()},
      {"iqtrim", "IQ Trim", UTILITIES, Color::orange(), &bitmap_icon_trim, new ViewFactory<IQTrimView>()},
-@@ -440,6 +520,9 @@ void SystemStatusView::on_battery_details() {
+@@ -440,6 +518,9 @@ void SystemStatusView::on_battery_details() {
  }
  
  void SystemStatusView::on_battery_data(const BatteryStateMessage* msg) {
@@ -838,7 +1206,7 @@ index 6184e7f..d1502ce 100644
      if (!batt_was_inited) {
          batt_was_inited = true;
          refresh();
-@@ -697,6 +780,7 @@ InformationView::InformationView(
+@@ -697,6 +778,7 @@ InformationView::InformationView(
      add_children({&backdrop,
                    &search_icon,
                    &version,
@@ -846,7 +1214,7 @@ index 6184e7f..d1502ce 100644
                    &ltime});
  
  #if GCC_VERSION_MISMATCH
-@@ -710,6 +794,7 @@ InformationView::InformationView(
+@@ -710,6 +792,7 @@ InformationView::InformationView(
          version.set_style(Theme::getInstance()->error_dark);
      }
  
@@ -854,7 +1222,7 @@ index 6184e7f..d1502ce 100644
      ltime.set_style(Theme::getInstance()->bg_darker);
      refresh();
      set_dirty();
-@@ -718,7 +803,24 @@ InformationView::InformationView(
+@@ -718,7 +801,24 @@ InformationView::InformationView(
  void InformationView::refresh() {
      ltime.set_hide_clock(pmem::hide_clock());
      ltime.set_seconds_enabled(true);
@@ -862,13 +1230,13 @@ index 6184e7f..d1502ce 100644
 +    // The H2 footer keeps the fork version, live battery reading and time.
 +    // Full date remains available in the existing clock app.
 +    ltime.set_date_enabled(false);
-+    if (!battery::BatteryManagement::isDetected()) battery_meter.set("BAT N/A");
++    if (!battery::BatteryManagement::isDetected()) battery_meter.set("NO SENS");
 +}
 +
 +void InformationView::update_battery(const BatteryStateMessage& msg) {
 +    using BM = battery::BatteryManagement;
 +    if (!(msg.valid_mask & BM::BATT_VALID_VOLTAGE) || !msg.voltage || msg.percent > 100) {
-+        battery_meter.set("BAT N/A");
++        battery_meter.set(BM::isDetected() ? "BAT N/A" : "NO SENS");
 +        return;
 +    }
 +    // '~' distinguishes voltage-derived estimates from gauge measurements.
@@ -880,7 +1248,7 @@ index 6184e7f..d1502ce 100644
  }
  
  bool InformationView::firmware_checksum_error() {
-@@ -1045,6 +1147,22 @@ void AppSearchResultsView::on_populate() {
+@@ -1045,6 +1145,22 @@ void AppSearchResultsView::on_populate() {
      }
  }
  
@@ -903,7 +1271,7 @@ index 6184e7f..d1502ce 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1183,35 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1181,32 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
@@ -933,15 +1301,12 @@ index 6184e7f..d1502ce 100644
 +        nav_.push<RFWorkbenchMenuView>();
 +    }}, 6, true);
 +    add_item({"Battery", Color::cyan(), &bitmap_icon_batt_icon, [this]() {
-+        if (battery::BatteryManagement::isDetected())
-+            nav_.push<BattinfoView>();
-+        else
-+            nav_.display_modal("Battery", "No supported battery\nsensor detected.\nLevel unavailable.");
++        nav_.push<BattinfoView>();
 +    }}, true);
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1101,6 +1240,9 @@ SystemView::SystemView(
+@@ -1101,6 +1235,9 @@ SystemView::SystemView(
          {{0, status_view_height},
           {parent_rect.width(), static_cast<Dim>(parent_rect.height() - status_view_height)}});
  
@@ -951,7 +1316,7 @@ index 6184e7f..d1502ce 100644
      add_child(&info_view);
      info_view.set_parent_rect(
          {{0, screen_height - 16},
-@@ -1255,20 +1397,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1392,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();
@@ -980,7 +1345,7 @@ index 6184e7f..d1502ce 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..f2027a4 100644
+index 1965a1c..702d4ae 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
 @@ -211,6 +211,7 @@ class StatusTray : public View {
@@ -1004,7 +1369,7 @@ index 1965a1c..f2027a4 100644
      Text version{
          {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
 -        VERSION_STRING};
-+        "FF 0.5.2"};
++        "FF 0.6.0"};
 +
 +    Text battery_meter{
 +        {88, 0, 8 * 8, 16},
@@ -1034,10 +1399,10 @@ index 1965a1c..f2027a4 100644
     public:
      SystemMenuView(NavigationView& nav);
 diff --git a/firmware/common/battery.cpp b/firmware/common/battery.cpp
-index e74130d..ead2287 100644
+index e74130d..a6db1c4 100644
 --- a/firmware/common/battery.cpp
 +++ b/firmware/common/battery.cpp
-@@ -22,11 +22,13 @@ bool BatteryManagement::isDetected() {
+@@ -22,17 +22,23 @@ bool BatteryManagement::isDetected() {
  }
  
  uint8_t BatteryManagement::calc_percent_voltage(uint16_t voltage) {
@@ -1056,7 +1421,17 @@ index e74130d..ead2287 100644
  }
  
  // helper function to get data from ANY batt management ic
-@@ -41,7 +43,7 @@ void BatteryManagement::getBatteryInfo(uint8_t& valid_mask, uint8_t& percent, ui
+ void BatteryManagement::getBatteryInfo(uint8_t& valid_mask, uint8_t& percent, uint16_t& voltage, int32_t& current, bool& battMayChanged) {
+     auto dev = i2cdev::I2CDevManager::get_dev_by_model(I2CDEVMDL_MAX17055);
+     battMayChanged = false;
++    percent = 0;
++    voltage = 0;
++    current = 0;
++    valid_mask = 0;
+     if (dev) {
+         ((i2cdev::I2cDev_MAX17055*)dev)->getBatteryInfo(valid_mask, percent, voltage, current, battMayChanged);
+         return;
+@@ -41,7 +47,7 @@ void BatteryManagement::getBatteryInfo(uint8_t& valid_mask, uint8_t& percent, ui
      if (dev) {
          voltage = ((i2cdev::I2cDev_ADS1110*)dev)->readVoltage();
          percent = calc_percent_voltage(voltage);
@@ -1066,7 +1441,7 @@ index e74130d..ead2287 100644
      }
  
 diff --git a/firmware/common/i2cdev_ads1110.cpp b/firmware/common/i2cdev_ads1110.cpp
-index 8583e3b..86bb5ab 100644
+index 8583e3b..a9ebdb6 100644
 --- a/firmware/common/i2cdev_ads1110.cpp
 +++ b/firmware/common/i2cdev_ads1110.cpp
 @@ -57,7 +57,7 @@ void I2cDev_ADS1110::update() {
@@ -1076,6 +1451,25 @@ index 8583e3b..86bb5ab 100644
 -    BatteryStateMessage msg{1, batteryPercentage, false, voltage, false};
 +    BatteryStateMessage msg{static_cast<uint8_t>(voltage ? battery::BatteryManagement::BATT_VALID_VOLTAGE : battery::BatteryManagement::BATT_VALID_NONE), batteryPercentage, false, voltage, false};
      EventDispatcher::send_message(msg);
+ }
+ 
+@@ -72,7 +72,8 @@ uint16_t I2cDev_ADS1110::readVoltage() {
+     if (!i2cbus.receive(addr, data, 3)) {
+         return 0.0f;  // Return 0 if the read fails
+     }
+-    uint16_t raw = (static_cast<uint16_t>(data[0]) << 8) | data[1];
++    int16_t raw = static_cast<int16_t>((static_cast<uint16_t>(data[0]) << 8) | data[1]);
++    if (raw <= 0) return 0;
+     // Calculate the voltage based on the output code
+     int16_t voltage = 0;
+     float minCode = 0;
+@@ -118,7 +119,7 @@ uint16_t I2cDev_ADS1110::readVoltage() {
+ 
+     // 2.048 is the reference voltage & 2.0 is to make up for the voltage divider
+     voltage = (int16_t)(raw / (-1.0 * minCode) * pga * 2.048 * 2.0 * 1000.0);  // v to mV
+-    if (voltage < 0) voltage *= -1;                                            // should not happen in this build, but prevent it
++    if (voltage < 2000 || voltage > 5000) return 0;  // Reject implausible single-cell readings.
+     return (uint16_t)voltage;
  }
  
 diff --git a/firmware/common/ui_widget.cpp b/firmware/common/ui_widget.cpp
