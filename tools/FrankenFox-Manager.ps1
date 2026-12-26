@@ -62,18 +62,29 @@ function HackRFCheck {
     if ($code -ne 0 -or @($out | Where-Object { $_ -match '^Index:\s*\d+' }).Count -ne 1 -or ($out -join ' ') -notmatch 'HackRF One') {
         throw 'Exactly one HackRF One must be detected. Disconnect other SDRs and select HackRF mode on your H2.'
     }
+    $board = [regex]::Match(($out -join "`n"), '(?m)^Board ID Number:\s*(2|4)\b')
+    if (!$board.Success) { throw 'Unrecognised HackRF One board ID; do not flash.' }
+    return [int]$board.Groups[1].Value
 }
 function Backup {
-    HackRFCheck
+    $boardId = HackRFCheck
+    # Bundled hackrf_spiflash defaults to 2 MiB for OG board ID 2, 1 MiB for R9 ID 4.
+    # Read the entire tool-addressable range because SPI erase affects the whole flash.
+    $backupSize = 1048576
+    if ($boardId -eq 2) { $backupSize = 2097152 }
     $dir = Join-Path $root 'backups'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $dest = Join-Path $dir ('H2-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.bin')
     if (Test-Path $dest) { throw 'Backup destination already exists.' }
     $exe = Tool 'hackrf_spiflash.exe'
-    & $exe -r $dest
-    if ($LASTEXITCODE -ne 0 -or !(Test-Path $dest) -or (Get-Item $dest).Length -ne 1048576) { throw 'Backup failed or unexpected size; do not proceed with a flash.' }
+    Write-Host "Reading $backupSize bytes from SPI flash..."
+    & $exe -l $backupSize -r $dest
+    $readExit = $LASTEXITCODE
+    $actual = 0
+    if (Test-Path -LiteralPath $dest -PathType Leaf) { $actual = (Get-Item -LiteralPath $dest).Length }
+    if ($readExit -ne 0 -or $actual -ne $backupSize) { throw "Backup failed: exit $readExit, read $actual of $backupSize bytes. Do not flash." }
     (HashFile $dest) + '  ' + [IO.Path]::GetFileName($dest) | Out-File ($dest + '.sha256') -Encoding ascii
-    Write-Host "Saved 1 MiB backup: $dest"
+    Write-Host "Saved verified $backupSize-byte backup: $dest"
 }
 function CheckedImage($name, $size) {
     $path = Join-Path $firmware $name
@@ -96,7 +107,7 @@ function LoadDFU {
     if (@($list | Where-Object { $_ -match 'Found DFU.*1fc9:000c' }).Count -ne 1) { throw 'Exactly one LPC DFU target required.' }
     & $exe --device 1fc9:000c --alt 0 --download $path
     Start-Sleep -Seconds 5
-    HackRFCheck
+    [void](HackRFCheck)
     Write-Host 'RAM firmware confirmed. No SPI flash write performed.'
 }
 function Flash {
@@ -105,7 +116,7 @@ function Flash {
     Write-Host 'Select HackRF mode on the device first, or use RAM recovery.'
     Backup
     if ((Read-Host 'Type FLASH to overwrite firmware permanently; otherwise cancel') -cne 'FLASH') { Write-Host 'Cancelled.'; return }
-    HackRFCheck
+    [void](HackRFCheck)
     $exe = Tool 'hackrf_spiflash.exe'
     & $exe -R -w $path
     if ($LASTEXITCODE -ne 0) { throw 'Flash command failed. Use DFU recovery, not repeated blind writes.' }
@@ -116,7 +127,7 @@ while ($true) {
     Write-Host '=== FrankenFox SDR | H2 engineering tools ===' -ForegroundColor Cyan
     Write-Host '1. Serial identification and diagnostics (read-only)'
     Write-Host '2. HackRF USB identification'
-    Write-Host '3. Backup existing 1 MiB firmware'
+    Write-Host '3. Backup full tool-addressable SPI flash'
     Write-Host '4. Temporary RAM recovery via DFU'
     Write-Host '5. Flash experimental FrankenFox firmware (backup required)'
     Write-Host '0. Exit'
@@ -125,7 +136,7 @@ while ($true) {
     try {
         switch ($c) {
             '1' { Diagnostics }
-            '2' { HackRFCheck }
+            '2' { [void](HackRFCheck) }
             '3' { Backup }
             '4' { LoadDFU }
             '5' { Flash }
