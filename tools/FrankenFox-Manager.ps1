@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Windows 7 / PowerShell 2.0 syntax; hardware validation pending.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $root
+$firmware = Join-Path $root 'firmware'
+$utils = Join-Path $root 'utils'
+function Tool($name) {
+    $p = Join-Path $utils $name
+    if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing utility: $p. Use the complete build artifact." }
+    return $p
+}
+function HashFile($path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($path)
+    try { return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','').ToLowerInvariant() }
+    finally { $stream.Dispose(); $sha.Dispose() }
+}
+function ReadSerial($p, $command) {
+    $p.DiscardInBuffer()
+    $p.Write($command + [char]13 + [char]10)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $buffer = ''
+    while ($sw.ElapsedMilliseconds -lt 5000) {
+        $buffer += $p.ReadExisting()
+        if ($buffer -match '(?m)ch>\s*$') { return $buffer }
+        Start-Sleep -Milliseconds 50
+    }
+    throw "No complete shell response for $command. Close other serial apps or restart the H2."
+}
+function Diagnostics {
+    $ports = @([System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object)
+    if ($ports.Count -eq 0) { throw 'No COM ports available.' }
+    Write-Host ('COM ports: ' + ($ports -join ', '))
+    $name = (Read-Host 'Choose the H2 COM port, e.g. COM2').ToUpperInvariant()
+    if ($ports -notcontains $name) { throw 'Invalid port.' }
+    $p = New-Object System.IO.Ports.SerialPort($name,115200,[System.IO.Ports.Parity]::None,8,[System.IO.Ports.StopBits]::One)
+    $p.DtrEnable = $true
+    $p.RtsEnable = $true
+    try {
+        $p.Open()
+        Start-Sleep -Milliseconds 250
+        $out = @()
+        $hello = ReadSerial $p 'info'
+        if ($hello -notmatch 'PortaPack Application') { throw 'Not a confirmed PortaPack serial shell.' }
+        $out += $hello
+        foreach ($c in @('sysinfo','radioinfo','cpld_info hackrf','cpld_info portapack')) { $out += (ReadSerial $p $c) }
+        $out | ForEach-Object { Write-Host $_ }
+        $dir = Join-Path $root 'logs'
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $dest = Join-Path $dir ('diagnostics-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.txt')
+        $out | Out-File -FilePath $dest -Encoding utf8
+        Write-Host "Saved $dest"
+    } finally { if ($p.IsOpen) { $p.Close() }; $p.Dispose() }
+}
+function HackRFCheck {
+    $exe = Tool 'hackrf_info.exe'
+    $out = @(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+    $code = $LASTEXITCODE
+    $out | ForEach-Object { Write-Host $_ }
+    if ($code -ne 0 -or @($out | Where-Object { $_ -match '^Index:\s*\d+' }).Count -ne 1 -or ($out -join ' ') -notmatch 'HackRF One') {
+        throw 'Exactly one HackRF One must be detected. Disconnect other SDRs and select HackRF mode on your H2.'
+    }
+}
+function Backup {
+    HackRFCheck
+    $dir = Join-Path $root 'backups'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $dest = Join-Path $dir ('H2-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.bin')
+    if (Test-Path $dest) { throw 'Backup destination already exists.' }
+    $exe = Tool 'hackrf_spiflash.exe'
+    & $exe -r $dest
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path $dest) -or (Get-Item $dest).Length -ne 1048576) { throw 'Backup failed or unexpected size; do not proceed with a flash.' }
+    (HashFile $dest) + '  ' + [IO.Path]::GetFileName($dest) | Out-File ($dest + '.sha256') -Encoding ascii
+    Write-Host "Saved 1 MiB backup: $dest"
+}
+function CheckedImage($name, $size) {
+    $path = Join-Path $firmware $name
+    $manifest = Join-Path $firmware 'SHA256SUMS.txt'
+    if (!(Test-Path $path) -or !(Test-Path $manifest)) { throw 'Image or SHA256 manifest missing. Use complete build artifact.' }
+    if ($size -gt 0 -and (Get-Item $path).Length -ne $size) { throw 'Unexpected firmware image size.' }
+    $match = @(Get-Content $manifest | Where-Object { $_ -match ('^[0-9a-fA-F]{64}\s+\*?' + [regex]::Escape($name) + '$') })
+    if ($match.Count -ne 1) { throw 'Missing or ambiguous firmware checksum.' }
+    $expected = ($match[0] -split '\s+')[0].ToLowerInvariant()
+    if ((HashFile $path) -ne $expected) { throw 'Firmware checksum mismatch.' }
+    return $path
+}
+function LoadDFU {
+    Write-Host 'Disconnect other DFU devices. Hold DFU, tap RESET, release DFU.'
+    if ((Read-Host 'Type RAM to load temporary firmware; otherwise cancel') -cne 'RAM') { return }
+    $path = CheckedImage 'hackrf_usb.dfu' 0
+    $exe = Tool 'dfu-util-static.exe'
+    $list = @(& $exe -l 2>&1 | ForEach-Object { $_.ToString() })
+    $list | ForEach-Object { Write-Host $_ }
+    if (@($list | Where-Object { $_ -match 'Found DFU.*1fc9:000c' }).Count -ne 1) { throw 'Exactly one LPC DFU target required.' }
+    & $exe --device 1fc9:000c --alt 0 --download $path
+    Start-Sleep -Seconds 5
+    HackRFCheck
+    Write-Host 'RAM firmware confirmed. No SPI flash write performed.'
+}
+function Flash {
+    $path = CheckedImage 'frankenfox_hackrf.bin' 1048576
+    Write-Host 'EXPERIMENTAL H2 firmware. Requires matching SD files; not hardware-validated.'
+    Write-Host 'Select HackRF mode on the device first, or use RAM recovery.'
+    Backup
+    if ((Read-Host 'Type FLASH to overwrite firmware permanently; otherwise cancel') -cne 'FLASH') { Write-Host 'Cancelled.'; return }
+    HackRFCheck
+    $exe = Tool 'hackrf_spiflash.exe'
+    & $exe -R -w $path
+    if ($LASTEXITCODE -ne 0) { throw 'Flash command failed. Use DFU recovery, not repeated blind writes.' }
+    Write-Host 'Flash utility reported success. Confirm device boot, screen, RX and USB manually.'
+}
+while ($true) {
+    Write-Host ''
+    Write-Host '=== FrankenFox SDR | H2 engineering tools ===' -ForegroundColor Cyan
+    Write-Host '1. Serial identification and diagnostics (read-only)'
+    Write-Host '2. HackRF USB identification'
+    Write-Host '3. Backup existing 1 MiB firmware'
+    Write-Host '4. Temporary RAM recovery via DFU'
+    Write-Host '5. Flash experimental FrankenFox firmware (backup required)'
+    Write-Host '0. Exit'
+    $c = Read-Host 'Choice'
+    if ($c -eq '0') { break }
+    try {
+        switch ($c) {
+            '1' { Diagnostics }
+            '2' { HackRFCheck }
+            '3' { Backup }
+            '4' { LoadDFU }
+            '5' { Flash }
+            default { Write-Host 'Unknown option.' }
+        }
+    } catch { Write-Host $_.Exception.Message -ForegroundColor Red }
+}

@@ -1,0 +1,26 @@
+name: H2 experimental build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned HackRF One firmware
+        run: bash scripts/build.sh
+      - name: Upload firmware, Windows tools, SD files and corresponding source
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrankenFox-SDR-H2-experimental
+          path: dist/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FrankenFox-SDR-corresponding-source
+          path: dist/*.tar.gz
+          if-no-files-found: error
