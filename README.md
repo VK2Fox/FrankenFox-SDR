@@ -15,8 +15,11 @@ stable release. Do not flash unless the build succeeded and the package is compl
 
 ## Windows 7 / H2
 Extract the manager ZIP; run FrankenFox-Manager.bat from the extracted folder.
-If local PowerShell script execution policy prevents launch, review the source
-and use your administrator-approved execution policy; do not disable protections globally.
+Review the manager script before running. The launcher applies a process-only
+PowerShell execution policy for compatibility; it does not change system policy.
+Manager hotfix: use older .NET-compatible SHA-256 cleanup (Close/Clear), preserving
+checksum verification. Existing alpha.1 users can replace the two manager scripts
+from main in their extracted package; no firmware rebuild is required.
 Close PuTTY and browser serial tabs. Normal mode (1D50:6018) uses USB Serial CDC;
 HackRF mode (1D50:6089) and LPC DFU (1FC9:000C) use WinUSB.
 The manager uses PowerShell 2.0-compatible syntax, not browser Web Serial.

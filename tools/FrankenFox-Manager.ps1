@@ -14,7 +14,8 @@ function HashFile($path) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
     $stream = [System.IO.File]::OpenRead($path)
     try { return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','').ToLowerInvariant() }
-    finally { $stream.Dispose(); $sha.Dispose() }
+    # .NET 2.0/3.5 expose Clear(), not a public Dispose() on HashAlgorithm.
+    finally { $stream.Close(); $sha.Clear() }
 }
 function ReadSerial($p, $command) {
     $p.DiscardInBuffer()
