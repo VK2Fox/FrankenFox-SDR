@@ -1371,7 +1371,7 @@ index cd76ee1..9463d9d 100644
  
      app.seek(0);
 diff --git a/firmware/application/ui_navigation.cpp b/firmware/application/ui_navigation.cpp
-index 6184e7f..9168c3d 100644
+index 6184e7f..b86131d 100644
 --- a/firmware/application/ui_navigation.cpp
 +++ b/firmware/application/ui_navigation.cpp
 @@ -52,7 +52,6 @@
@@ -1382,7 +1382,7 @@ index 6184e7f..9168c3d 100644
  #include "ui_weatherstation.hpp"
  #include "ui_subghzd.hpp"
  #include "ui_battinfo.hpp"
-@@ -98,20 +97,98 @@ namespace pmem = portapack::persistent_memory;
+@@ -98,19 +97,118 @@ namespace pmem = portapack::persistent_memory;
  
  namespace ui {
  
@@ -1422,9 +1422,19 @@ index 6184e7f..9168c3d 100644
 +        if (pmem::show_gui_return_icon()) {
 +            add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
 +        }
-+        add_item({"6m 52.525", Color::cyan(), &bitmap_icon_speaker, [this]() { tune(52525000); }}, true);
-+        add_item({"2m 146.500", Color::cyan(), &bitmap_icon_speaker, [this]() { tune(146500000); }}, true);
-+        add_item({"70cm 439.000", Color::cyan(), &bitmap_icon_speaker, [this]() { tune(439000000); }}, true);
++        struct CallingPreset {
++            const char* label;
++            uint32_t frequency;
++        };
++        static constexpr CallingPreset presets[] = {
++            {"6m 52.525", 52525000},
++            {"2m 146.500", 146500000},
++            {"70cm 439.000", 439000000},
++        };
++        for (const auto& preset : presets) {
++            add_item({preset.label, Color::cyan(), &bitmap_icon_speaker,
++                      [this, frequency = preset.frequency]() { tune(frequency); }}, true);
++        }
 +        add_item({"AU Channels", Color::cyan(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_AU_CALLS"); }}, true);
 +        add_item({"Favourites", Color::yellow(), &bitmap_icon_freqman, [this]() { nav_.push<FrequencyManagerView>("FF_FAVOURITES", true); }}, true);
 +        add_item({"Band Ranges", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
@@ -1453,8 +1463,18 @@ index 6184e7f..9168c3d 100644
 +        if (pmem::show_gui_return_icon()) {
 +            add_item({"..", Theme::getInstance()->fg_light->foreground, &bitmap_icon_previous, [this]() { nav_.pop(); }}, true);
 +        }
-+        add_item({"Antenna", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("antenna_length"); }}, true);
-+        add_item({"Field Tools", Color::cyan(), &bitmap_icon_utilities, [this]() { launch("ff_field_tools"); }}, true);
++        struct Shortcut {
++            const char* label;
++            const char* app;
++        };
++        static constexpr Shortcut shortcuts[] = {
++            {"Antenna", "antenna_length"},
++            {"Field Tools", "ff_field_tools"},
++        };
++        for (const auto& shortcut : shortcuts) {
++            add_item({shortcut.label, Color::cyan(), &bitmap_icon_utilities,
++                      [this, app = shortcut.app]() { launch(app); }}, true);
++        }
 +        add_item({"Survey", Color::cyan(), &bitmap_icon_scanner, [this]() { nav_.push<ReconView>(); }}, true);
 +        add_item({"Spectrum", Color::cyan(), &bitmap_icon_looking, [this]() { nav_.push<GlassView>(); }}, true);
 +        add_item({"Activity Files", Color::cyan(), &bitmap_icon_dir, [this]() { nav_.push<FileManagerView>(); }}, true);
@@ -1474,9 +1494,11 @@ index 6184e7f..9168c3d 100644
 -    {nullptr, "Utilities", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
 -    {nullptr, "Games", HOME, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
 -    {nullptr, "Settings", HOME, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
++    {"auradio", "AU Radio", HOME, Color::cyan(), &bitmap_icon_freqman, new ViewFactory<AustralianRadioMenuView>()},
 +    {"recon", "Scanner", HOME, Color::cyan(), &bitmap_icon_scanner, new ViewFactory<ReconView>()},
 +    {"lookingglass", "Spectrum", HOME, Color::cyan(), &bitmap_icon_looking, new ViewFactory<GlassView>()},
 +    {"capture", "Capture", HOME, Color::cyan(), &bitmap_icon_capture, new ViewFactory<CaptureAppView>()},
++    {"rfworkbench", "RF Workbench", HOME, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<RFWorkbenchMenuView>()},
 +    {nullptr, "RF Tools", more_apps_location, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<UtilitiesMenuView>()},
 +    {nullptr, "Settings", more_apps_location, Color::cyan(), &bitmap_icon_setup, new ViewFactory<SettingsMenuView>()},
 +    {nullptr, "More Apps", HOME, Color::cyan(), &bitmap_icon_dir, new ViewFactory<MoreAppsMenuView>()},
@@ -1486,11 +1508,9 @@ index 6184e7f..9168c3d 100644
 +    {"replay", "Replay", more_apps_location, Color::orange(), &bitmap_icon_replay, new ViewFactory<PlaylistView>()},
 +    {nullptr, "Games", more_apps_location, Color::cyan(), &bitmap_icon_games, new ViewFactory<GamesMenuView>()},
      /* RX ********************************************************************/
-+    {"auradio", "AU Radio", RX, Color::cyan(), &bitmap_icon_freqman, new ViewFactory<AustralianRadioMenuView>()},
      {"audio", "Audio", RX, Color::green(), &bitmap_icon_speaker, new ViewFactory<AnalogAudioView>()},
  #if FLASH_TIER >= 1
-     {"adsbrx", "ADS-B", RX, Color::green(), &bitmap_icon_adsb, new ViewFactory<ui::external_app::adsbrx::ADSBRxView>()},
-@@ -133,7 +210,7 @@ const NavigationView::AppList NavigationView::appList = {
+@@ -133,7 +231,7 @@ const NavigationView::AppList NavigationView::appList = {
      {"bletx", "BLE Tx", TX, ui::Color::green(), &bitmap_icon_btle, new ViewFactory<BLETxView>()},
      {"ooktx", "OOK", TX, ui::Color::yellow(), &bitmap_icon_remote, new ViewFactory<EncodersView>()},
      {"rdstx", "RDS", TX, ui::Color::green(), &bitmap_icon_rds, new ViewFactory<RDSView>()},
@@ -1499,15 +1519,7 @@ index 6184e7f..9168c3d 100644
  #if FLASH_TIER >= 1
      {"flippertx", "FlipperTx", TX, Color::yellow(), &bitmap_icon_remote, new ViewFactory<ui::external_app::flippertx::FlipperTxView>()},
  #endif
-@@ -143,6 +220,7 @@ const NavigationView::AppList NavigationView::appList = {
-     /* TRX ********************************************************************/
-     {"microphone", "Mic", TRX, Color::green(), &bitmap_icon_microphone, new ViewFactory<MicTXView>()},
-     /* UTILITIES *************************************************************/
-+    {"rfworkbench", "RF Workbench", UTILITIES, Color::cyan(), &bitmap_icon_utilities, new ViewFactory<RFWorkbenchMenuView>()},
-     {"filemanager", "File Manager", UTILITIES, Color::green(), &bitmap_icon_dir, new ViewFactory<FileManagerView>()},
-     {"freqman", "Freq. Manager", UTILITIES, Color::green(), &bitmap_icon_freqman, new ViewFactory<FrequencyManagerView>()},
-     {"iqtrim", "IQ Trim", UTILITIES, Color::orange(), &bitmap_icon_trim, new ViewFactory<IQTrimView>()},
-@@ -440,6 +518,9 @@ void SystemStatusView::on_battery_details() {
+@@ -440,6 +538,9 @@ void SystemStatusView::on_battery_details() {
  }
  
  void SystemStatusView::on_battery_data(const BatteryStateMessage* msg) {
@@ -1517,7 +1529,7 @@ index 6184e7f..9168c3d 100644
      if (!batt_was_inited) {
          batt_was_inited = true;
          refresh();
-@@ -697,6 +778,7 @@ InformationView::InformationView(
+@@ -697,6 +798,7 @@ InformationView::InformationView(
      add_children({&backdrop,
                    &search_icon,
                    &version,
@@ -1525,7 +1537,7 @@ index 6184e7f..9168c3d 100644
                    &ltime});
  
  #if GCC_VERSION_MISMATCH
-@@ -710,6 +792,7 @@ InformationView::InformationView(
+@@ -710,6 +812,7 @@ InformationView::InformationView(
          version.set_style(Theme::getInstance()->error_dark);
      }
  
@@ -1533,7 +1545,7 @@ index 6184e7f..9168c3d 100644
      ltime.set_style(Theme::getInstance()->bg_darker);
      refresh();
      set_dirty();
-@@ -718,7 +801,24 @@ InformationView::InformationView(
+@@ -718,7 +821,24 @@ InformationView::InformationView(
  void InformationView::refresh() {
      ltime.set_hide_clock(pmem::hide_clock());
      ltime.set_seconds_enabled(true);
@@ -1559,7 +1571,7 @@ index 6184e7f..9168c3d 100644
  }
  
  bool InformationView::firmware_checksum_error() {
-@@ -1045,6 +1145,22 @@ void AppSearchResultsView::on_populate() {
+@@ -1045,6 +1165,22 @@ void AppSearchResultsView::on_populate() {
      }
  }
  
@@ -1582,7 +1594,7 @@ index 6184e7f..9168c3d 100644
  /* SystemMenuView ********************************************************/
  
  void SystemMenuView::hackrf_mode(NavigationView& nav) {
-@@ -1065,14 +1181,32 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
+@@ -1065,14 +1201,22 @@ void SystemMenuView::hackrf_mode(NavigationView& nav) {
  
  SystemMenuView::SystemMenuView(NavigationView& nav)
      : nav_(nav) {
@@ -1596,28 +1608,18 @@ index 6184e7f..9168c3d 100644
  void SystemMenuView::on_populate() {
      add_apps(nav_, *this, HOME);
 -    add_external_items(nav_, app_location_t::HOME, *this, 0);
-+    // Keep the existing RX/UTILITIES application registrations for app search
-+    // and serial commands while bringing FrankenFox features to the home screen.
-+    insert_item({"AU Radio", Color::cyan(), &bitmap_icon_freqman, [this]() {
-+        i2cdev::I2CDevManager::set_autoscan_interval(0);
-+        nav_.push<AustralianRadioMenuView>();
-+    }}, 1, true);
 +    insert_item({"Fox Hunt", Color::yellow(), &bitmap_icon_fox, [this]() {
 +        i2cdev::I2CDevManager::set_autoscan_interval(0);
 +        if (!ExternalItemsMenuLoader::run_external_app(nav_, "foxhunt_rx"))
 +            nav_.display_modal("Fox Hunt", "Install the matching\nfoxhunt_rx.ppma SD app.");
 +    }}, 2, true);
-+    insert_item({"RF Workbench", Color::cyan(), &bitmap_icon_utilities, [this]() {
-+        i2cdev::I2CDevManager::set_autoscan_interval(0);
-+        nav_.push<RFWorkbenchMenuView>();
-+    }}, 6, true);
 +    add_item({"Battery", Color::cyan(), &bitmap_icon_batt_icon, [this]() {
 +        nav_.push<BattinfoView>();
 +    }}, true);
      add_item({"HackRF", Theme::getInstance()->fg_cyan->foreground, &bitmap_icon_hackrf, [this]() { hackrf_mode(nav_); }});
  }
  
-@@ -1101,6 +1235,9 @@ SystemView::SystemView(
+@@ -1101,6 +1245,9 @@ SystemView::SystemView(
          {{0, status_view_height},
           {parent_rect.width(), static_cast<Dim>(parent_rect.height() - status_view_height)}});
  
@@ -1627,7 +1629,7 @@ index 6184e7f..9168c3d 100644
      add_child(&info_view);
      info_view.set_parent_rect(
          {{0, screen_height - 16},
-@@ -1255,20 +1392,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
+@@ -1255,20 +1402,18 @@ void SplashScreenView::get_random_splash_file(std::filesystem::path& path) {
  
  void SplashScreenView::paint(Painter&) {
      set_clean();

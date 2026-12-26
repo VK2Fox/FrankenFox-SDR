@@ -1,7 +1,7 @@
 # FrankenFox SDR
 Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
-**v0.7.0 Digital Radio preview — experimental.** Uses Mayhem v3.0.0
+**v0.7.0 Digital Radio preview (alpha.2) — experimental.** Uses Mayhem v3.0.0
 (commit `93e59c888f745a93899343cf7fc4784e124113f3`) as the upstream source.
 ## Digital Radio preview
 - Receive > Digital ID: experimental live 4800-symbol/s DMR and P25 Phase 1 C4FM outer-symbol sync candidate detector. A protocol is labelled likely only on repeat hits within 2 seconds. Tune manually to an authorized test signal. No voice, talkgroups, IDs, trunking, payload, encrypted decoding or P25 Phase 2 support. Identification may miss or misclassify signals and requires RF validation on H2.
@@ -11,7 +11,7 @@ Experimental RF field toolkit for HackRF One / PortaPack H2 by VK2Fox.
 
 New SD-based Field Tools: antenna starting lengths, wavelength, power after cable loss, SWR reflection, and 6m/2m/70cm reference ranges and calling presets. AU Radio > Repeaters searches imported analog FM repeater lists by callsign/location/state and band; use the PC Workbench to export a filtered WIA list (no database bundled). The Fox Hunt app displays current and resettable peak relative dB with existing history; audible strength is deferred. Battery diagnostics rescan supported sensors on opening; NO SENS means no supported sensor detected, BAT N/A means a sensor has no valid reading. No software-only estimate is invented.
 
-The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.7.0 and the About screen identifies FrankenFox v0.7.0. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.7.0 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Remaining application command names, USB protocol, hardware drivers and CPLD code are retained. The legacy TouchTune jukebox remote/transmit app (including its jamming function) is excluded from this 1 MiB H2 build to reclaim flash space; no other application is intentionally removed. This is not a new DSP engine or a verified TX lockout.
+The H2 home menu presents ten spaced tiles: Receive, AU Radio, Fox Hunt, Scanner, Spectrum, Capture, RF Workbench, More Apps, Battery, and HackRF. AU Radio and RF Workbench are registered once on Home, rather than duplicated in Receive/RF Tools, to reduce flash usage; their app IDs remain unchanged. More Apps groups RF Tools, Settings, Transceiver, Transmit, Replay, Games, and external apps previously on Home. The footer reads FF 0.7.0 and the About screen identifies FrankenFox v0.7.0. The USB shell retains the Mayhem base version prefix and reports v3.0.0-ff.0.7.0-r2 in full. The default theme slot now uses a high-contrast navy/cyan FrankenFox Blue palette; other existing theme choices remain available. Legacy default grey menu colour renders as blue without rewriting saved settings. The change also adds project identification to About. The embedded titlebar, early boot screen and SD splash overlay now display an original FrankenFox SDR pixel logo (cyan on the splash). Remaining application command names, USB protocol, hardware drivers and CPLD code are retained. The legacy TouchTune jukebox remote/transmit app (including its jamming function) is excluded from this 1 MiB H2 build to reclaim flash space; no other application is intentionally removed. This is not a new DSP engine or a verified TX lockout.
 
 ## Fox Hunt and battery
 Home > Fox Hunt launches the existing receive-only foxhunt_rx.ppma app from
@@ -88,7 +88,7 @@ experimental prerelease, not a stable release. Do not flash unless the build suc
 ## Windows 7 / H2
 Extract the versioned manager ZIP into a new folder, not over an older
 installation. Run FrankenFox-Manager.bat from that folder. The title shows
-v0.7.0-alpha.1. Option 6 checks the package manifest, SHA-256, and embedded
+v0.7.0-alpha.2. Option 6 checks the package manifest, SHA-256, and embedded
 version without connecting to the H2. Option 5 repeats those checks before
 the existing backup and flash process. After restart, normal-mode option 1
 compares serial info with the expected version. Copy the matching versioned
@@ -100,8 +100,7 @@ PowerShell execution policy for compatibility; it does not change system policy.
 Manager hotfix: use older .NET-compatible SHA-256 cleanup (Close/Clear), preserving
 checksum verification. The backup also uses the bundled utility's full read range
 for the detected board ID and validates its exit status and byte count before writing.
-Existing alpha.1 users can replace the two manager scripts
-from main in their extracted package; no firmware rebuild is required.
+Use the complete alpha.2 manager and SD packages together; do not mix versions.
 Close PuTTY and browser serial tabs. Normal mode (1D50:6018) uses USB Serial CDC;
 HackRF mode (1D50:6089) and LPC DFU (1FC9:000C) use WinUSB.
 The manager uses PowerShell 2.0-compatible syntax, not browser Web Serial.
