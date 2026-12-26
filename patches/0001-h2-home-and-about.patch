@@ -11,7 +11,7 @@ index 95adb3d..4fc5a8b 100644
  	protocols/aprs.cpp
  	protocols/ax25.cpp
 diff --git a/firmware/application/apps/ui_about_simple.cpp b/firmware/application/apps/ui_about_simple.cpp
-index 86e188b..0896ef4 100644
+index 86e188b..9d75fed 100644
 --- a/firmware/application/apps/ui_about_simple.cpp
 +++ b/firmware/application/apps/ui_about_simple.cpp
 @@ -8,6 +8,12 @@ namespace ui {
@@ -21,7 +21,7 @@ index 86e188b..0896ef4 100644
 +    "#FrankenFox SDR",
 +    "VK2Fox / HamHub",
 +    "Based on Mayhem v3.0.0",
-+    "FrankenFox v0.6.0",
++    "FrankenFox v0.7.0",
 +    "Experimental H2 build",
 +    " ",
      "#****** Mayhem Community ******",
@@ -189,6 +189,34 @@ index cc2e7fe..e39a1b9 100644
              {"Yellow", 1},
              {"Aqua", 2},
              {"Green", 3},
+diff --git a/firmware/application/baseband_api.cpp b/firmware/application/baseband_api.cpp
+index e2616a3..f946a64 100644
+--- a/firmware/application/baseband_api.cpp
++++ b/firmware/application/baseband_api.cpp
+@@ -186,6 +186,11 @@ void set_afsk(const uint32_t baudrate, const uint32_t word_length, const uint32_
+     send_message(&message);
+ }
+ 
++void set_ff_digital_sync(uint32_t generation) {
++    const FFDigitalSyncConfigureMessage msg{generation};
++    send_message(&msg);
++}
++
+ void set_aprs(const uint32_t baudrate) {
+     const APRSRxConfigureMessage message{
+         baudrate};
+diff --git a/firmware/application/baseband_api.hpp b/firmware/application/baseband_api.hpp
+index a2720e7..8a9f576 100644
+--- a/firmware/application/baseband_api.hpp
++++ b/firmware/application/baseband_api.hpp
+@@ -85,6 +85,7 @@ void kill_afsk();
+ void set_afsk(const uint32_t baudrate, const uint32_t word_length, const uint32_t trigger_value, const bool trigger_word);
+ void set_fsk(const uint8_t samplesPerSymbol, const uint32_t syncWord, const uint8_t syncWordLength, const uint32_t preamble, const uint8_t preambleLength, uint16_t numDataBytes);
+ void set_aprs(const uint32_t baudrate);
++void set_ff_digital_sync(uint32_t generation);
+ 
+ void set_btlerx(uint8_t channel_number);
+ void set_btletx(uint8_t channel_number, char* macAddress, char* advertisementData, uint8_t pduType);
 diff --git a/firmware/application/bitmap.hpp b/firmware/application/bitmap.hpp
 index f58938d..e3b352d 100644
 --- a/firmware/application/bitmap.hpp
@@ -429,10 +457,19 @@ index f58938d..e3b352d 100644
      0x00,
      0x00,
 diff --git a/firmware/application/external/aprs_rx/ui_aprs_rx.cpp b/firmware/application/external/aprs_rx/ui_aprs_rx.cpp
-index 0200323..4bdc783 100644
+index 0200323..991a18d 100644
 --- a/firmware/application/external/aprs_rx/ui_aprs_rx.cpp
 +++ b/firmware/application/external/aprs_rx/ui_aprs_rx.cpp
-@@ -126,6 +126,10 @@ APRSRxView::APRSRxView(NavigationView& nav, Rect parent_rect)
+@@ -95,6 +95,8 @@ APRSRxView::APRSRxView(NavigationView& nav, Rect parent_rect)
+                   &options_region,
+                   &field_frequency,
+                   &record_view,
++                  &check_log,
++                  &text_packets,
+                   &console});
+ 
+     // DEBUG
+@@ -126,6 +128,10 @@ APRSRxView::APRSRxView(NavigationView& nav, Rect parent_rect)
              field_frequency.set_value(145570000);
          } else if (i == 9) {  // ISS
              field_frequency.set_value(145825000);
@@ -443,17 +480,56 @@ index 0200323..4bdc783 100644
          }
          options_region_id = i;
          receiver_model.set_target_frequency(field_frequency.value());  // Retune
+@@ -147,9 +153,9 @@ APRSRxView::APRSRxView(NavigationView& nav, Rect parent_rect)
+     // Note: setting the region is also going to sef field_frequency.on_change
+     options_region.set_selected_index(options_region_id, true);
+ 
+-    logger = std::make_unique<APRSLogger>();
+-    if (logger)
+-        logger->append(logs_dir / u"APRS.TXT");
++    check_log.set_value(log_enabled);
++    check_log.on_select = [this](Checkbox&, bool enabled) { set_logging(enabled); };
++    set_logging(log_enabled);
+ 
+     baseband::set_aprs(1200);
+ 
+@@ -165,7 +171,23 @@ void APRSRxView::on_freqchg(int64_t freq) {
+     options_region.set_selected_index(0, true);
+ }
+ 
++void APRSRxView::set_logging(bool enabled) {
++    log_enabled = enabled;
++    if (!enabled) {
++        logger.reset();
++        return;
++    }
++    logger = std::make_unique<APRSLogger>();
++    if (logger->append(logs_dir / u"APRS.TXT")) {
++        logger.reset();
++        log_enabled = false;
++        check_log.set_value(false);
++        console.writeln("Cannot open APRS log");
++    }
++}
++
+ void APRSRxView::on_packet(const APRSPacketMessage* message) {
++    text_packets.set("Packets: " + to_string_dec_uint(++packet_count));
+     std::string str_console = "\x1B";
+ 
+     aprs::APRSPacket packet = message->packet;
 diff --git a/firmware/application/external/aprs_rx/ui_aprs_rx.hpp b/firmware/application/external/aprs_rx/ui_aprs_rx.hpp
-index 0868561..1ebfc92 100644
+index 0868561..c8f6b0a 100644
 --- a/firmware/application/external/aprs_rx/ui_aprs_rx.hpp
 +++ b/firmware/application/external/aprs_rx/ui_aprs_rx.hpp
-@@ -190,12 +190,12 @@ class APRSRxView : public View {
+@@ -190,12 +190,14 @@ class APRSRxView : public View {
     private:
      void on_data(uint32_t value, bool is_data);
      bool reset_console = false;
 -    uint8_t options_region_id = 1;          // default to North America
 -    rf::Frequency aprs_rx_freq{144390000};  // default to North America frequency
 +    uint8_t options_region_id = 7;          // default to Australia
++    bool log_enabled = false;
++    uint32_t packet_count = 0;
 +    rf::Frequency aprs_rx_freq{145175000};  // Australian 2m APRS
  
      NavigationView& nav_;
@@ -463,7 +539,17 @@ index 0868561..1ebfc92 100644
          1750000 /* bandwidth */,
          3072000 /* sampling rate */
      };
-@@ -234,7 +234,9 @@ class APRSRxView : public View {
+@@ -203,7 +205,8 @@ class APRSRxView : public View {
+         "rx_aprs",
+         app_settings::Mode::RX,
+         {{"options_region_id"sv, &options_region_id},
+-         {"aprs_rx_freq"sv, &aprs_rx_freq}}};
++         {"aprs_rx_freq"sv, &aprs_rx_freq},
++         {"log_enabled"sv, &log_enabled}}};
+ 
+     uint8_t console_color{0};
+     std::string str_log{""};
+@@ -234,7 +237,9 @@ class APRSRxView : public View {
           {"THA", 6},
           {"AUS", 7},
           {"BR ", 8},
@@ -474,29 +560,147 @@ index 0868561..1ebfc92 100644
  
      FrequencyField field_frequency{
          {UI_POS_X(3), UI_POS_Y(0)}};
+@@ -248,8 +253,11 @@ class APRSRxView : public View {
+         4096,
+         4};
+ 
++    Checkbox check_log{{0, 32}, 5, "Log"};
++    Text text_packets{{72, 32, 168, 16}, "Packets: 0"};
+     Console console{
+-        {UI_POS_X(0), UI_POS_Y(2), UI_POS_MAXWIDTH, screen_height - 80}};
++        {UI_POS_X(0), UI_POS_Y(3), UI_POS_MAXWIDTH, screen_height - 96}};
++    void set_logging(bool enabled);
+ 
+     std::unique_ptr<APRSLogger> logger{};
+ };
 diff --git a/firmware/application/external/external.cmake b/firmware/application/external/external.cmake
-index a4c7cb9..85bae42 100644
+index a4c7cb9..dc3b685 100644
 --- a/firmware/application/external/external.cmake
 +++ b/firmware/application/external/external.cmake
-@@ -67,6 +67,9 @@ set(EXTCPPSRC
+@@ -67,6 +67,11 @@ set(EXTCPPSRC
  	external/extsensors/ui_extsensors.hpp
  
  	#foxhunt 0
++	external/ff_pager_activity/main.cpp
++	external/ff_digital_sync/main.cpp
 +	external/ff_field_tools/main.cpp
 +	external/ff_repeaters/main.cpp
 +
  	external/foxhunt/main.cpp
  	external/foxhunt/ui_foxhunt_rx.cpp
  	external/foxhunt/ui_foxhunt_rx.hpp
-@@ -529,6 +532,8 @@ set(EXTCPPSRC
+@@ -529,6 +534,10 @@ set(EXTCPPSRC
  )
  
  set(EXTAPPLIST
++	ff_pager_activity
++	ff_digital_sync
 +	ff_field_tools
 +	ff_repeaters
  	afsk_rx
  	calculator
  	font_viewer
+diff --git a/firmware/application/external/ff_digital_sync/main.cpp b/firmware/application/external/ff_digital_sync/main.cpp
+new file mode 100644
+index 0000000..57306c1
+--- /dev/null
++++ b/firmware/application/external/ff_digital_sync/main.cpp
+@@ -0,0 +1,88 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ui.hpp"
++#include "ui_navigation.hpp"
++#include "external_app.hpp"
++#include "ui_receiver.hpp"
++#include "ui_freq_field.hpp"
++#include "radio_state.hpp"
++#include "baseband_api.hpp"
++#include "string_format.hpp"
++
++namespace ui::external_app::ff_digital_sync {
++class DigitalSyncView : public View {
++public:
++    explicit DigitalSyncView(NavigationView& nav) : nav_{nav} {
++        baseband::run_image(portapack::spi_flash::image_tag_ff_digital_sync);
++        add_children({&labels, &frequency, &lna, &vga, &amp, &rssi,
++                      &dmr_count, &p25_count, &detected, &reset, &back});
++        frequency.set_step(1000);
++        frequency.updated = [this](rf::Frequency) { restart(); };
++        reset.on_select = [this](Button&) { restart(); };
++        back.on_select = [this](Button&) { nav_.pop(); };
++        portapack::receiver_model.enable();
++        restart();
++    }
++    ~DigitalSyncView() {
++        portapack::receiver_model.disable();
++        baseband::shutdown();
++    }
++    std::string title() const override { return "Digital ID"; }
++    void focus() override { frequency.focus(); }
++
++private:
++    NavigationView& nav_;
++    RxRadioState radio_state_{433500000, 1750000, 3072000};
++    uint32_t generation_ = 0;
++    RxFrequencyField frequency{{0, 0}, nav_};
++    RFAmpField amp{{13 * 8, 0}};
++    LNAGainField lna{{15 * 8, 0}};
++    VGAGainField vga{{18 * 8, 0}};
++    RSSI rssi{{0, 20, 240, 8}};
++    Labels labels{
++        {{0, 40}, "4FSK / C4FM sync candidates", Color::cyan()},
++        {{0, 68}, "DMR hits:", Color::light_grey()},
++        {{0, 92}, "P25 P1 hits:", Color::light_grey()},
++        {{0, 120}, "Repeated sync in last 2 sec:", Color::light_grey()},
++        {{0, 176}, "Experimental - tune manually", Color::light_grey()},
++        {{0, 192}, "4800 symbols/sec", Color::light_grey()},
++        {{0, 208}, "No voice or message decoding", Color::light_grey()},
++        {{0, 224}, "Use authorized test signals", Color::light_grey()}
++    };
++    Text dmr_count{{112, 68, 128, 16}, "0"};
++    Text p25_count{{112, 92, 128, 16}, "0"};
++    Text detected{{0, 140, 240, 16}, "Waiting for repeated sync"};
++    Button reset{{0, 250, 112, 28}, "Reset hits"};
++    Button back{{128, 250, 112, 28}, "Back"};
++
++    void restart() {
++        ++generation_;
++        dmr_count.set("0");
++        p25_count.set("0");
++        detected.set("Waiting for repeated sync");
++        baseband::set_ff_digital_sync(generation_);
++    }
++    MessageHandlerRegistration stats{
++        Message::ID::FFDigitalSyncStats,
++        [this](const Message* p) {
++            auto msg = static_cast<const FFDigitalSyncStatsMessage*>(p);
++            if (msg->generation != generation_) return;
++            dmr_count.set(to_string_dec_uint(msg->dmr_hits));
++            p25_count.set(to_string_dec_uint(msg->p25_hits));
++            if (msg->dmr_active && msg->p25_active) detected.set("Both - ambiguous");
++            else if (msg->dmr_active) detected.set("DMR likely");
++            else if (msg->p25_active) detected.set("P25 Phase 1 C4FM likely");
++            else detected.set("No repeated sync");
++        }};
++};
++void initialize_app(NavigationView& nav) { nav.push<DigitalSyncView>(); }
++}
++extern "C" {
++__attribute__((section(".external_app.app_ff_digital_sync.application_information"), used)) application_information_t _application_information_ff_digital_sync = {
++    (uint8_t*)0x00000000,
++    ui::external_app::ff_digital_sync::initialize_app,
++    CURRENT_HEADER_VERSION, VERSION_MD5, "Digital ID",
++    {0x00,0x00,0xfc,0x3f,0x04,0x20,0x04,0x20,0x94,0x29,0x94,0x29,0x54,0x2a,0x34,0x2c,0x14,0x28,0x04,0x20,0x04,0x20,0xfc,0x3f,0,0,0,0,0,0,0,0},
++    ui::Color::cyan().v, app_location_t::RX, -1,
++    {'P','F','D','S'}, 0
++};
++}
+diff --git a/firmware/application/external/ff_digital_sync/tier.txt b/firmware/application/external/ff_digital_sync/tier.txt
+new file mode 100644
+index 0000000..573541a
+--- /dev/null
++++ b/firmware/application/external/ff_digital_sync/tier.txt
+@@ -0,0 +1 @@
++0
 diff --git a/firmware/application/external/ff_field_tools/main.cpp b/firmware/application/external/ff_field_tools/main.cpp
 new file mode 100644
 index 0000000..6b46273
@@ -620,6 +824,113 @@ new file mode 100644
 index 0000000..573541a
 --- /dev/null
 +++ b/firmware/application/external/ff_field_tools/tier.txt
+@@ -0,0 +1 @@
++0
+diff --git a/firmware/application/external/ff_pager_activity/main.cpp b/firmware/application/external/ff_pager_activity/main.cpp
+new file mode 100644
+index 0000000..c2f77ad
+--- /dev/null
++++ b/firmware/application/external/ff_pager_activity/main.cpp
+@@ -0,0 +1,94 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ui.hpp"
++#include "ui_navigation.hpp"
++#include "external_app.hpp"
++#include "ui_receiver.hpp"
++#include "ui_freq_field.hpp"
++#include "radio_state.hpp"
++#include "baseband_api.hpp"
++#include "string_format.hpp"
++#include "pocsag_packet.hpp"
++
++namespace ui::external_app::ff_pager_activity {
++class PagerActivityView : public View {
++public:
++    explicit PagerActivityView(NavigationView& nav) : nav_{nav} {
++        baseband::run_image(portapack::spi_flash::image_tag_pocsag2);
++        add_children({&labels, &frequency, &amp, &lna, &vga, &rssi, &baud,
++                      &sync, &batches, &errors, &rate, &reset, &back});
++        frequency.set_step(1000);
++        frequency.updated = [this](rf::Frequency) { reset_counts(); };
++        baud.on_change = [this](size_t, int32_t) { reset_counts(); };
++        reset.on_select = [this](Button&) { reset_counts(); };
++        back.on_select = [this](Button&) { nav_.pop(); };
++        portapack::receiver_model.enable();
++        reset_counts();
++    }
++    ~PagerActivityView() {
++        portapack::receiver_model.disable();
++        baseband::shutdown();
++    }
++    std::string title() const override { return "Pager Activity"; }
++    void focus() override { frequency.focus(); }
++
++private:
++    NavigationView& nav_;
++    RxRadioState radio_state_{439000000, 1750000, 3072000};
++    uint32_t good_ = 0, error_ = 0;
++    RxFrequencyField frequency{{0, 0}, nav_};
++    RFAmpField amp{{13 * 8, 0}};
++    LNAGainField lna{{15 * 8, 0}};
++    VGAGainField vga{{18 * 8, 0}};
++    RSSI rssi{{0, 20, 240, 8}};
++    Labels labels{
++        {{0, 40}, "POCSAG activity only", Color::cyan()},
++        {{0, 64}, "Baud:", Color::light_grey()},
++        {{0, 96}, "Sync:", Color::light_grey()},
++        {{0, 120}, "Valid batches:", Color::light_grey()},
++        {{0, 144}, "Error batches:", Color::light_grey()},
++        {{0, 168}, "Detected baud:", Color::light_grey()},
++        {{0, 208}, "No addresses or message text", Color::light_grey()},
++        {{0, 224}, "No logging or serial output", Color::light_grey()}
++    };
++    OptionsField baud{{112, 64}, 10, {{"Auto", -1}, {"512", 0}, {"1200", 1}, {"2400", 2}}};
++    Text sync{{128, 96, 112, 16}, "Waiting"};
++    Text batches{{128, 120, 112, 16}, "0"};
++    Text errors{{128, 144, 112, 16}, "0"};
++    Text rate{{128, 168, 112, 16}, "-"};
++    Button reset{{0, 250, 112, 28}, "Reset"};
++    Button back{{128, 250, 112, 28}, "Back"};
++    void reset_counts() {
++        good_ = error_ = 0;
++        batches.set("0");
++        errors.set("0");
++        sync.set("Waiting");
++        rate.set("-");
++        baseband::set_pocsag(static_cast<int8_t>(baud.selected_index_value()));
++    }
++    MessageHandlerRegistration packets{
++        Message::ID::POCSAGPacket,
++        [this](const Message* p) {
++            const auto& packet = static_cast<const POCSAGPacketMessage*>(p)->packet;
++            if (packet.flag() == pocsag::PacketFlag::NORMAL) batches.set(to_string_dec_uint(++good_));
++            else errors.set(to_string_dec_uint(++error_));
++        }};
++    MessageHandlerRegistration stats{
++        Message::ID::POCSAGStats,
++        [this](const Message* p) {
++            const auto* msg = static_cast<const POCSAGStatsMessage*>(p);
++            sync.set(msg->has_sync ? "Detected" : "Waiting");
++            rate.set(msg->baud_rate ? to_string_dec_uint(msg->baud_rate) : "-");
++        }};
++};
++void initialize_app(NavigationView& nav) { nav.push<PagerActivityView>(); }
++}
++extern "C" {
++__attribute__((section(".external_app.app_ff_pager_activity.application_information"), used)) application_information_t _application_information_ff_pager_activity = {
++    (uint8_t*)0x00000000,
++    ui::external_app::ff_pager_activity::initialize_app,
++    CURRENT_HEADER_VERSION, VERSION_MD5, "Pager Activity",
++    {0,0,0xfc,0x3f,0x04,0x20,0x04,0x20,0x74,0x2e,0x54,0x2a,0x74,0x2e,0x04,0x20,0x54,0x2a,0x04,0x20,0xfc,0x3f,0,0,0,0,0,0,0,0,0,0},
++    ui::Color::cyan().v, app_location_t::RX, -1,
++    {'P','P','O','2'}, 0
++};
++}
+diff --git a/firmware/application/external/ff_pager_activity/tier.txt b/firmware/application/external/ff_pager_activity/tier.txt
+new file mode 100644
+index 0000000..573541a
+--- /dev/null
++++ b/firmware/application/external/ff_pager_activity/tier.txt
 @@ -0,0 +1 @@
 +0
 diff --git a/firmware/application/external/ff_repeaters/main.cpp b/firmware/application/external/ff_repeaters/main.cpp
@@ -1345,7 +1656,7 @@ index 6184e7f..9168c3d 100644
  
  bool SplashScreenView::on_touch(const TouchEvent event) {
 diff --git a/firmware/application/ui_navigation.hpp b/firmware/application/ui_navigation.hpp
-index 1965a1c..702d4ae 100644
+index 1965a1c..98e9c1c 100644
 --- a/firmware/application/ui_navigation.hpp
 +++ b/firmware/application/ui_navigation.hpp
 @@ -211,6 +211,7 @@ class StatusTray : public View {
@@ -1369,7 +1680,7 @@ index 1965a1c..702d4ae 100644
      Text version{
          {18, 0, 9 * 8, 16},  // 9 chars keeps room for the "FLASH ERR" indicator; right edge unchanged from before the icon
 -        VERSION_STRING};
-+        "FF 0.6.0"};
++        "FF 0.7.0"};
 +
 +    Text battery_meter{
 +        {88, 0, 8 * 8, 16},
@@ -1398,6 +1709,99 @@ index 1965a1c..702d4ae 100644
  class SystemMenuView : public BtnGridView {
     public:
      SystemMenuView(NavigationView& nav);
+diff --git a/firmware/baseband/CMakeLists.txt b/firmware/baseband/CMakeLists.txt
+index 425fa90..1401e51 100644
+--- a/firmware/baseband/CMakeLists.txt
++++ b/firmware/baseband/CMakeLists.txt
+@@ -589,6 +589,12 @@ if(FLASH_TIER GREATER_EQUAL 2)
+ endif()
+ 
+ 
++### FrankenFox receive-only sync classifier (external on every tier)
++set(MODE_CPPSRC
++	proc_ff_digital_sync.cpp
++)
++DeclareTargets(PFDS ff_digital_sync)
++
+ ### VOR TX
+ 
+ set(MODE_CPPSRC
+diff --git a/firmware/baseband/proc_ff_digital_sync.cpp b/firmware/baseband/proc_ff_digital_sync.cpp
+new file mode 100644
+index 0000000..df71ea4
+--- /dev/null
++++ b/firmware/baseband/proc_ff_digital_sync.cpp
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "baseband_processor.hpp"
++#include "baseband_thread.hpp"
++#include "rssi_thread.hpp"
++#include "dsp_decimate.hpp"
++#include "dsp_demodulate.hpp"
++#include "dsp_fir_taps.hpp"
++#include "event_m4.hpp"
++#include "portapack_shared_memory.hpp"
++#include "ff_digital_sync.hpp"
++#include <atomic>
++
++class FFDigitalSyncProcessor : public BasebandProcessor {
++public:
++    void execute(const buffer_c8_t& buffer) override {
++        const auto requested = pending_generation_.load(std::memory_order_acquire);
++        if (!requested) return;
++        if (requested != generation_) {
++            generation_ = requested;
++            detector_.reset();
++            samples_ = 0;
++            if (!configured_) {
++                decim_0_.configure(taps_11k0_decim_0.taps);
++                decim_1_.configure(taps_11k0_decim_1.taps);
++                filter_.configure(taps_11k0_channel.taps, 2);
++                demod_.configure(ff_sync::Detector::sample_rate, 5000);
++                configured_ = true;
++            }
++        }
++        const auto d0 = decim_0_.execute(buffer, dst_buffer_);
++        const auto d1 = decim_1_.execute(d0, dst_buffer_);
++        const auto channel = filter_.execute(d1, dst_buffer_);
++        feed_channel_stats(channel);
++        const auto signal = demod_.execute(channel, audio_buffer_);
++        for (size_t i = 0; i < signal.count; ++i) detector_.push(signal.p[i]);
++        samples_ += signal.count;
++        if (samples_ >= ff_sync::Detector::sample_rate / 4) {
++            samples_ -= ff_sync::Detector::sample_rate / 4;
++            const FFDigitalSyncStatsMessage msg{generation_, detector_.dmr_hits(), detector_.p25_hits(),
++                detector_.dmr_active(), detector_.p25_active()};
++            shared_memory.application_queue.push(msg);
++        }
++    }
++    void on_message(const Message* const msg) override {
++        if (msg->id != Message::ID::FFDigitalSyncConfigure) return;
++        const auto* config = static_cast<const FFDigitalSyncConfigureMessage*>(msg);
++        pending_generation_.store(config->generation, std::memory_order_release);
++    }
++private:
++    static constexpr size_t baseband_fs = 3072000;
++    std::array<complex16_t, 512> dst_{};
++    const buffer_c16_t dst_buffer_{dst_.data(), dst_.size()};
++    std::array<float, 32> audio_{};
++    const buffer_f32_t audio_buffer_{audio_.data(), audio_.size()};
++    dsp::decimate::FIRC8xR16x24FS4Decim8 decim_0_{};
++    dsp::decimate::FIRC16xR16x32Decim8 decim_1_{};
++    dsp::decimate::FIRAndDecimateComplex filter_{};
++    dsp::demodulate::FM demod_{};
++    ff_sync::Detector detector_{};
++    uint32_t samples_ = 0, generation_ = 0;
++    std::atomic<uint32_t> pending_generation_{0};
++    bool configured_ = false;
++    BasebandThread baseband_thread_{baseband_fs, this, baseband::Direction::Receive};
++    RSSIThread rssi_thread_{};
++};
++int main() {
++    EventDispatcher event_dispatcher{std::make_unique<FFDigitalSyncProcessor>()};
++    event_dispatcher.run();
++    return 0;
++}
 diff --git a/firmware/common/battery.cpp b/firmware/common/battery.cpp
 index e74130d..a6db1c4 100644
 --- a/firmware/common/battery.cpp
@@ -1440,6 +1844,110 @@ index e74130d..a6db1c4 100644
          return;
      }
  
+diff --git a/firmware/common/ff_digital_sync.hpp b/firmware/common/ff_digital_sync.hpp
+new file mode 100644
+index 0000000..aaa0e94
+--- /dev/null
++++ b/firmware/common/ff_digital_sync.hpp
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <array>
++#include <cstdint>
++
++namespace ff_sync {
++// Sign-only outer dibits of the DMR 48-bit sync words (ETSI TS 102 361-1,
++// table 9.2) and P25 Phase 1 C4FM frame sync. Inverted polarity is accepted.
++// This is a candidate classifier, not a symbol decoder or a voice decoder.
++constexpr uint32_t sign_word(uint64_t word) {
++    uint32_t result = 0;
++    for (int i = 23; i >= 0; --i)
++        result = (result << 1) | ((word >> (2 * i + 1)) & 1u);
++    return result;
++}
++constexpr uint32_t mask = 0xffffffu;
++constexpr std::array<uint32_t, 5> dmr_patterns{{
++    sign_word(0x755FD7DF75F7ULL), sign_word(0x7F7D5DD57DFDULL),
++    sign_word(0x5D577F7757FFULL), sign_word(0x7DFFD5F55D5FULL),
++    sign_word(0x77D55F7DFD77ULL)
++}};
++constexpr uint32_t p25_pattern = sign_word(0x5575F5FF77FFULL);
++
++class Detector {
++public:
++    static constexpr uint32_t sample_rate = 24000;
++    static constexpr uint32_t repeat_window = sample_rate * 2;
++    static constexpr uint32_t dedup_window = sample_rate / 100; // 10 ms
++
++    void reset() { *this = Detector{}; }
++    void push(float sample) {
++        ++clock_;
++        // Track slow DC bias from imperfect tuning.
++        dc_ += (sample - dc_) * 0.002f;
++        const float x = sample - dc_;
++        auto& p = phases_[phase_];
++        phase_ = (phase_ + 1) % phases_.size();
++        p.bits = ((p.bits << 1) | (x >= 0 ? 1u : 0u)) & mask;
++        p.amplitudes[p.index] = x < 0 ? -x : x;
++        p.index = (p.index + 1) % 24;
++        if (p.filled < 24) ++p.filled;
++        if (p.filled < 24) return;
++
++        bool dmr = false;
++        for (auto pattern : dmr_patterns) {
++            if (p.bits == pattern || p.bits == (pattern ^ mask)) dmr = true;
++        }
++        const bool p25 = p.bits == p25_pattern || p.bits == (p25_pattern ^ mask);
++        if (!dmr && !p25) return;
++
++        // A sync is a sequence of outer symbols. Reject near-zero excursions
++        // and strongly varying magnitudes (common on noise/random traffic).
++        float low = 100.0f, high = 0.0f, sum = 0.0f;
++        for (float a : p.amplitudes) {
++            if (a < low) low = a;
++            if (a > high) high = a;
++            sum += a;
++        }
++        if (sum / 24.0f < 0.08f || low < high * 0.28f) return;
++        if (dmr) accept(dmr_);
++        if (p25) accept(p25_);
++    }
++
++    uint32_t dmr_hits() const { return dmr_.hits; }
++    uint32_t p25_hits() const { return p25_.hits; }
++    bool dmr_active() const { return active(dmr_); }
++    bool p25_active() const { return active(p25_); }
++
++private:
++    struct Phase {
++        uint32_t bits = 0;
++        std::array<float, 24> amplitudes{};
++        uint8_t index = 0;
++        uint8_t filled = 0;
++    };
++    struct Result {
++        uint32_t hits = 0;
++        uint32_t last = 0;
++        bool repeated = false;
++    };
++    std::array<Phase, 5> phases_{}; // 5 samples/symbol at 4800 symbols/s
++    Result dmr_{}, p25_{};
++    uint32_t clock_ = 0;
++    uint8_t phase_ = 0;
++    float dc_ = 0.0f;
++
++    void accept(Result& r) {
++        const uint32_t elapsed = clock_ - r.last;
++        if (r.hits && elapsed < dedup_window) return;
++        r.repeated = r.hits && elapsed <= repeat_window;
++        ++r.hits;
++        r.last = clock_;
++    }
++    bool active(const Result& r) const {
++        return r.repeated && clock_ - r.last <= repeat_window;
++    }
++};
++}
 diff --git a/firmware/common/i2cdev_ads1110.cpp b/firmware/common/i2cdev_ads1110.cpp
 index 8583e3b..a9ebdb6 100644
 --- a/firmware/common/i2cdev_ads1110.cpp
@@ -1472,6 +1980,55 @@ index 8583e3b..a9ebdb6 100644
      return (uint16_t)voltage;
  }
  
+diff --git a/firmware/common/message.hpp b/firmware/common/message.hpp
+index 69b56d5..352ceeb 100644
+--- a/firmware/common/message.hpp
++++ b/firmware/common/message.hpp
+@@ -232,6 +232,8 @@ class Message {
+         LrptRxStatus = 166,
+         LrptRxFrame = 167,
+         LrptRxBlock = 168,
++        FFDigitalSyncConfigure = 169,
++        FFDigitalSyncStats = 170,
+         MAX
+     };
+ 
+@@ -243,6 +245,23 @@ class Message {
+     const ID id;
+ };
+ 
++class FFDigitalSyncConfigureMessage : public Message {
++public:
++    constexpr explicit FFDigitalSyncConfigureMessage(uint32_t generation)
++        : Message{ID::FFDigitalSyncConfigure}, generation{generation} {}
++    uint32_t generation;
++};
++
++class FFDigitalSyncStatsMessage : public Message {
++public:
++    constexpr FFDigitalSyncStatsMessage(uint32_t generation, uint32_t dmr_hits, uint32_t p25_hits,
++                                        bool dmr_active, bool p25_active)
++        : Message{ID::FFDigitalSyncStats}, generation{generation}, dmr_hits{dmr_hits},
++          p25_hits{p25_hits}, dmr_active{dmr_active}, p25_active{p25_active} {}
++    uint32_t generation, dmr_hits, p25_hits;
++    bool dmr_active, p25_active;
++};
++
+ struct RSSIStatistics {
+     uint32_t accumulator{0};
+     uint8_t min{0};
+diff --git a/firmware/common/spi_image.hpp b/firmware/common/spi_image.hpp
+index a40162e..4916573 100644
+--- a/firmware/common/spi_image.hpp
++++ b/firmware/common/spi_image.hpp
+@@ -73,6 +73,7 @@ struct image_tag_t {
+     char c[4];
+ };
+ 
++constexpr image_tag_t image_tag_ff_digital_sync{'P', 'F', 'D', 'S'};
+ constexpr image_tag_t image_tag_none{0, 0, 0, 0};
+ constexpr image_tag_t image_tag_audio_beep{'P', 'A', 'B', 'P'};
+ constexpr image_tag_t image_tag_acars{'P', 'A', 'C', 'A'};
 diff --git a/firmware/common/ui_widget.cpp b/firmware/common/ui_widget.cpp
 index 91fd566..7f25337 100644
 --- a/firmware/common/ui_widget.cpp
@@ -1629,3 +2186,34 @@ index 0000000..f3e62c7
 +50,54,AU 6m
 +144,148,AU 2m
 +430,450,AU 70cm
+diff --git a/tools/test_ff_digital_sync.cpp b/tools/test_ff_digital_sync.cpp
+new file mode 100644
+index 0000000..3ede3f7
+--- /dev/null
++++ b/tools/test_ff_digital_sync.cpp
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "ff_digital_sync.hpp"
++#include <cassert>
++#include <iostream>
++using namespace ff_sync;
++static void send(Detector& d, uint64_t word, bool inverted = false) {
++    for(int i=23;i>=0;--i) {
++        bool sign = ((word >> (2*i+1)) & 1u) != 0;
++        float x = (sign != inverted) ? .36f : -.36f;
++        for(int s=0;s<5;++s) d.push(x);
++    }
++}
++static void gap(Detector& d, unsigned n) { for(unsigned i=0;i<n;++i)d.push(0.0f); }
++int main() {
++ Detector d;
++ gap(d,3);
++ send(d,0x755FD7DF75F7ULL); assert(d.dmr_hits()==1 && !d.dmr_active());
++ gap(d,2400);send(d,0x755FD7DF75F7ULL,true); assert(d.dmr_hits()==2 && d.dmr_active() && d.p25_hits()==0);
++ gap(d,50000);assert(!d.dmr_active());
++ d.reset();gap(d,1);
++ send(d,0x5575F5FF77FFULL);gap(d,2400);send(d,0x5575F5FF77FFULL,true);
++ assert(d.p25_hits()==2 && d.p25_active() && d.dmr_hits()==0);
++ d.reset(); for(unsigned j=0;j<50000;++j)d.push(.01f); assert(!d.p25_hits()&&!d.dmr_hits());
++ std::cout<<"Sync positive, inverted, repeated, timeout, reset and low-amplitude rejection passed.\n";
++}
